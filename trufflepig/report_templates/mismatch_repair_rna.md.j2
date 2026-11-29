@@ -1,4 +1,10 @@
+{% if discordant | default(false) -%}
+**Mismatch-repair RNA context:** MSI/MSS unresolved: the RNA models disagree ({{ member_scores | literal }}; ensemble mean {{ probability }}). The mean is a model score, not a validated probability of clinical MSI-H.
+{% if mlh1_tpm | default('') %}MLH1 bulk RNA measures {{ mlh1_tpm }} TPM{% if mlh1_cohort_percent | default('') %} ({{ mlh1_cohort_percent }}% of the cohort-typical level){% endif %}. This RNA measurement does not establish MLH1 protein retention, functional mismatch repair, promoter methylation or the mechanism of the expression pattern; background RNA and expression-preserving defects can affect interpretation.{% endif %}
+Use clinical MSI-PCR, MMR IHC or validated MSI sequencing to determine status; this RNA result does not support immunotherapy selection.
+{%- else -%}
 **Mismatch-repair RNA context:** {% if context %}{{ context | literal }} {% endif %}MMR ensemble favors {{ state_label }} expression state (MSI-like probability {{ probability }}).
 {% if mlh1_tpm %}MLH1 bulk RNA measures {{ mlh1_tpm }} TPM{% if mlh1_cohort_percent %} ({{ mlh1_cohort_percent }}% of the cohort-typical level){% endif %}. This RNA measurement does not establish MLH1 protein retention, functional mismatch repair, promoter methylation or the mechanism of the expression pattern; background RNA and expression-preserving defects can affect interpretation.{% endif %}
 {% if subtype %}This {% if subtype_agrees %}agrees{% else %}conflicts{% endif %} with the candidate-trace subtype {{ subtype | literal }}{% if subtype_agrees %}.{% else %}; treat MSI/MSS as unresolved RNA context.{% endif %}{% endif %}
 RNA expression does not establish clinical MSI/MMR status or immunotherapy eligibility.
+{%- endif %}

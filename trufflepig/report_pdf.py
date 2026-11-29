@@ -216,14 +216,59 @@ class ReportFigurePage(Flowable):
                            (self.plot_height - self.figure_height) / 2)
 
 
+def _pdf_footer_label(canvas, identity: dict, *, max_width: float) -> str:
+    """Build a concise footer preserving document_id and research framing without clipping."""
+    doc_id = str(identity.get("document_id") or "").strip()
+    suffix = " | Research only" if identity.get("purpose") == "research" else ""
+    if not doc_id:
+        return "trufflepig | RNA evidence and therapeutic review" + suffix
+    fallback = "trufflepig | " + doc_id + suffix
+    raw_label = str(identity.get("title") or identity.get("specimen_id") or "").strip()
+    if raw_label and doc_id in raw_label:
+        raw_label = raw_label.replace(" · " + doc_id, "").replace(doc_id, "").strip(" ·|-")
+    if not raw_label:
+        return fallback
+    prefix = "trufflepig | "
+    tail = f" | {doc_id}{suffix}"
+    available = max_width - canvas.stringWidth(prefix + tail, "Report", 8)
+    if available <= 24:
+        return fallback
+    concise = " ".join(raw_label.split())
+    if canvas.stringWidth(concise, "Report", 8) <= available:
+        return prefix + concise + tail
+    ellipsis = "…"
+    ellipsis_w = canvas.stringWidth(ellipsis, "Report", 8)
+    kept = []
+    for ch in concise:
+        candidate = "".join(kept) + ch
+        if canvas.stringWidth(candidate, "Report", 8) + ellipsis_w > available:
+            break
+        kept.append(ch)
+    truncated = "".join(kept).rstrip()
+    if not truncated:
+        return fallback
+    return prefix + truncated + ellipsis + tail
+
+
 def report_pdf_flowables(document: dict, analyze_dir: Path, *, vector_placements=None) -> list:
     """Render the authored blocks without truncating rationale or reevaluating evidence."""
     if document.get("schema_version") != 2 or not document.get("sections"):
         raise ValueError("The PDF requires report schema 2 with authored sections; rerun analysis.")
     styles = report_pdf_styles()
     content_width = letter[0] - 88
-    title = (document.get("identity") or {}).get("title") or document.get("sample_id") or document["prefix"]
+    identity = document.get("identity") or {}
+    title = identity.get("title") or document.get("sample_id") or document["prefix"]
     story = [Paragraph(report_inline_html(report_literal(title)), styles["title"])]
+    if identity.get("purpose") == "research":
+        story.append(
+            Paragraph(
+                report_inline_html(
+                    "**Research-only sample:** therapy entries are research hypotheses "
+                    "and assay context, not patient treatment recommendations."
+                ),
+                styles["caption"],
+            )
+        )
     for section in document["sections"]:
         starts_with_figure = bool(section["blocks"] and section["blocks"][0]["kind"] == "figure")
         starts_full_page = starts_with_figure and section["blocks"][0]["suffix"] in FULL_PAGE_FIGURES
@@ -324,6 +369,7 @@ def build_interpretive_report_pdf(analyze_dir: Path, output: Path | None = None)
     placements = []
     story = report_pdf_flowables(document, analyze_dir, vector_placements=placements)
     buffer = BytesIO()
+    identity = document.get("identity") or {}
     pdf = BaseDocTemplate(
         buffer,
         pagesize=letter,
@@ -331,9 +377,13 @@ def build_interpretive_report_pdf(analyze_dir: Path, output: Path | None = None)
         rightMargin=44,
         topMargin=42,
         bottomMargin=44,
-        title=str((document.get("identity") or {}).get("title") or document.get("sample_id") or document["prefix"]),
+        title=str(identity.get("title") or document.get("sample_id") or document["prefix"]),
         author="trufflepig",
-        subject="RNA evidence and therapeutic review",
+        subject=(
+            "Research-only RNA evidence and assay context"
+            if identity.get("purpose") == "research"
+            else "RNA evidence and therapeutic review"
+        ),
     )
 
     def footer(canvas, doc):
@@ -342,12 +392,11 @@ def build_interpretive_report_pdf(analyze_dir: Path, output: Path | None = None)
         canvas.line(44, 31, letter[0] - 44, 31)
         canvas.setFont("Report", 8)
         canvas.setFillColor(colors.HexColor("#536471"))
-        identity = document.get("identity") or {}
-        label = "trufflepig | " + identity["document_id"] if identity else "trufflepig | RNA evidence and therapeutic review"
-        if identity.get("purpose") == "research":
-            label += " | Research only"
+        page_label = str(doc.page)
+        max_width = (letter[0] - 88) - canvas.stringWidth(page_label, "Report", 8) - 16
+        label = _pdf_footer_label(canvas, identity, max_width=max_width)
         canvas.drawString(44, 20, label)
-        canvas.drawRightString(letter[0] - 44, 20, str(doc.page))
+        canvas.drawRightString(letter[0] - 44, 20, page_label)
         canvas.restoreState()
 
     pdf.addPageTemplates([

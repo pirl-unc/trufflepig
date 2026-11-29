@@ -70,18 +70,26 @@ def _isolate_reference_discovery_caches(request):
             pass
 
 
+_GC_COLLECT_INTERVAL = 20
+_tests_since_gc = 0
+
+
 @pytest.fixture(autouse=True)
 def _close_matplotlib_figures():
-    """Close any matplotlib figures a test left open.
+    """Close any matplotlib figures a test left open and reclaim cyclic garbage.
 
     The plotting helpers (e.g. ``plot_priority_targets``) ``return fig`` for the
     caller to own; the main pipeline closes per-sample, but tests that just
     assert-and-discard don't, so pyplot's global registry accumulates figures
     across tests in a worker (the ``More than 20 figures have been opened``
-    RuntimeWarning + a slow memory creep). Only act if matplotlib is already
-    imported, so non-plotting tests don't pay the import.
+    RuntimeWarning + a slow memory creep). Periodic ``gc.collect()`` also keeps
+    cyclic DataFrames, matplotlib canvases, and ReportLab objects from growing
+    peak RSS across long serial CI shards. Only touch matplotlib if it is
+    already imported, so non-plotting tests don't pay the import.
     """
+    global _tests_since_gc
     yield
+    import gc
     import sys
 
     plt = sys.modules.get("matplotlib.pyplot")
@@ -90,3 +98,7 @@ def _close_matplotlib_figures():
             plt.close("all")
         except Exception:
             pass
+    _tests_since_gc += 1
+    if _tests_since_gc >= _GC_COLLECT_INTERVAL:
+        _tests_since_gc = 0
+        gc.collect()

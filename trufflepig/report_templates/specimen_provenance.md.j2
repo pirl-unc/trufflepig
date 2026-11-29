@@ -1,4 +1,6 @@
 Document ID: {{ identity.document_id | literal }}.
+{% if identity.source_path | default('') %}Input source: {{ identity.source_path | literal }}.{% endif %}
+{% if identity.sample_selector | default('') %}Sample selector: {{ identity.sample_selector | literal }}{% if identity.selector_column | default('') %} (column {{ identity.selector_column | literal }}){% endif %}.{% endif %}
 {% if context.specimen.source.title or context.specimen.source.reference %}
 Metadata source: {{ (context.specimen.source.title or context.specimen.source.reference) | literal }}
 {% if context.specimen.source.title and context.specimen.source.reference %}

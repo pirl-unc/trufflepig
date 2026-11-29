@@ -39,17 +39,30 @@ from .plot_scatter import resolve_cancer_type
 # Curated pairs of therapy-response axes whose relative state distinguishes
 # clinically important subtypes.
 
+_AMBIGUOUS_LOG2_THRESHOLD = 0.5
+
 SUBTYPE_CONTRASTS = {
     "PRAD": [
         {
             "name": "AR and neuroendocrine RNA programs",
             "axis_a": "AR_signaling",
             "axis_b": "NE_differentiation",
+            "axis_a_label": "AR-associated RNA",
+            "axis_b_label": "neuroendocrine-associated RNA",
+            "clinical_question": (
+                "Correlate with pathology to assess lineage; bulk RNA alone does not establish "
+                "prior androgen deprivation, castration resistance or treatment-emergent disease."
+            ),
             "interpretation": {
                 "a_up_b_down": "AR-associated RNA is higher; neuroendocrine RNA is lower than the cohort reference.",
                 "a_down_b_up": "AR-associated RNA is lower; neuroendocrine RNA is higher. Correlate with pathology to assess lineage.",
                 "a_down_b_down": "Both RNA programs are lower. This does not establish prior androgen deprivation, resistance or retained lineage.",
                 "a_up_b_up": "Both RNA programs are higher. A mixed RNA pattern does not establish treatment-emergent NEPC.",
+                "ambiguous": (
+                    "Both AR- and neuroendocrine-associated RNA programs are near the cohort reference "
+                    "(broad/ambiguous bulk RNA pattern). Bulk RNA alone does not separate lineage states; "
+                    "correlate with pathology."
+                ),
             },
         },
     ],
@@ -58,28 +71,140 @@ SUBTYPE_CONTRASTS = {
             "name": "ER and HER2 RNA programs",
             "axis_a": "ER_signaling",
             "axis_b": "HER2_signaling",
+            "axis_a_label": "ER-associated RNA",
+            "axis_b_label": "HER2-associated RNA",
+            "clinical_question": (
+                "Confirm clinical ER, PR and HER2 assays; bulk RNA alone does not establish "
+                "protein receptor status or drug eligibility."
+            ),
             "interpretation": {
                 "a_up_b_down": "ER-associated RNA is higher; HER2-associated RNA is lower. Confirm clinical ER/PR and HER2 assays.",
                 "a_down_b_up": "HER2-associated RNA is higher; ER-associated RNA is lower. Confirm clinical ER/PR and HER2 assays.",
                 "a_down_b_down": "Both RNA programs are lower. Triple-negative status requires clinical ER, PR and HER2 testing.",
                 "a_up_b_up": "Both RNA programs are higher. Protein and amplification assays determine receptor eligibility.",
+                "ambiguous": (
+                    "Both ER- and HER2-associated RNA programs are near the cohort reference "
+                    "(broad/ambiguous bulk RNA pattern). Clinical ER, PR and HER2 assays are required "
+                    "to establish receptor status."
+                ),
             },
         },
     ],
     "LUAD": [
         {
-            "name": "EGFR/EMT",
+            "name": "EGFR-pathway and EMT RNA programs",
             "axis_a": "MAPK_EGFR_signaling",
             "axis_b": "EMT",
+            "axis_a_label": "EGFR-pathway RNA",
+            "axis_b_label": "EMT RNA",
+            "clinical_question": (
+                "Confirm molecular testing and treatment course; bulk RNA alone does not establish "
+                "an actionable EGFR alteration, drug resistance or checkpoint eligibility."
+            ),
             "interpretation": {
                 "a_up_b_down": "EGFR-pathway RNA is higher; EMT RNA is lower. This does not establish an actionable EGFR alteration.",
                 "a_down_b_up": "EMT RNA is higher; EGFR-pathway RNA is lower. This does not establish resistance or checkpoint eligibility.",
                 "a_up_b_up": "Both RNA programs are higher. Confirm molecular findings and treatment course before inferring resistance.",
                 "a_down_b_down": "Both RNA programs are lower. No alternative driver is established by this contrast.",
+                "ambiguous": (
+                    "Both EGFR-pathway and EMT RNA programs are near the cohort reference "
+                    "(broad/ambiguous bulk RNA pattern). Bulk RNA alone does not establish driver "
+                    "alterations, drug resistance or checkpoint eligibility."
+                ),
             },
         },
     ],
 }
+
+
+def _resolved_specimen_purpose(clinical_context, specimen_purpose) -> str:
+    """Resolve explicit specimen purpose without inferring from filenames or scores."""
+    if specimen_purpose in {"clinical", "research", "unknown"}:
+        return specimen_purpose
+    if clinical_context is None:
+        return "unknown"
+    specimen = getattr(clinical_context, "specimen", None)
+    if specimen is not None and hasattr(specimen, "report_purpose"):
+        return str(specimen.report_purpose)
+    if isinstance(clinical_context, dict):
+        spec = clinical_context.get("specimen") or {}
+        if isinstance(spec, dict):
+            purpose = str(spec.get("purpose") or "unknown")
+            source = spec.get("source") or {}
+            review_status = str(source.get("review_status") or "supplied") if isinstance(source, dict) else "supplied"
+            if purpose in {"clinical", "research", "unknown"} and review_status in {"supplied", "confirmed"}:
+                return purpose
+    return "unknown"
+
+
+def _axis_direction(median_log2: float) -> str:
+    if median_log2 >= _AMBIGUOUS_LOG2_THRESHOLD:
+        return "up"
+    if median_log2 <= -_AMBIGUOUS_LOG2_THRESHOLD:
+        return "down"
+    return "near_reference"
+
+
+def _subtype_pattern_caption(
+    contrast: dict,
+    a_median_fold: float,
+    b_median_fold: float,
+    *,
+    purpose: str = "unknown",
+    supplied_diagnosis: str | None = None,
+    cancer_code: str = "",
+    treatment_history=None,
+) -> str:
+    """Build a descriptive RNA-only caption, keeping supplied clinical context distinct."""
+    a_dir = _axis_direction(a_median_fold)
+    b_dir = _axis_direction(b_median_fold)
+    interp = contrast["interpretation"]
+    a_label = contrast.get("axis_a_label", contrast["axis_a"].replace("_", " "))
+    b_label = contrast.get("axis_b_label", contrast["axis_b"].replace("_", " "))
+
+    if a_dir == "near_reference" and b_dir == "near_reference":
+        observation = f"Both {a_label} and {b_label} are near the cohort reference (broad/ambiguous bulk RNA pattern)."
+        call = interp.get("ambiguous", f"{observation} {contrast.get('clinical_question', '')}").strip()
+    elif a_dir == "near_reference" or b_dir == "near_reference":
+        dir_word = {"up": "higher than", "down": "lower than", "near_reference": "near"}
+        observation = (
+            f"{a_label} is {dir_word[a_dir]} the cohort reference; "
+            f"{b_label} is {dir_word[b_dir]} the cohort reference (mixed/uncertain bulk RNA pattern)."
+        )
+        call = f"{observation} {contrast.get('clinical_question', '')}".strip()
+    else:
+        key = f"a_{a_dir}_b_{b_dir}"
+        call = interp.get(key, "")
+        observation = call.split(".", 1)[0].rstrip(".") + "." if call else ""
+
+    if purpose == "research":
+        call = (
+            f"{observation} Research-only sample: this cohort-relative RNA pattern provides "
+            "biological context and does not establish a clinical diagnosis, prior treatment "
+            "or patient therapy recommendation."
+        ).strip()
+
+    supplied_parts = []
+    if supplied_diagnosis and str(supplied_diagnosis).strip():
+        diag = str(supplied_diagnosis).strip()
+        resolved_diag = resolve_cancer_type(diag)
+        if cancer_code and resolved_diag and resolved_diag == cancer_code:
+            supplied_parts.append(
+                f"diagnosis {diag} (RNA contrast shown as biological context; "
+                "this figure does not override the finalized report call)"
+            )
+        else:
+            supplied_parts.append(
+                f"diagnosis {diag} (shown separately from the {cancer_code} RNA reference contrast; "
+                "this figure does not override the finalized report call)"
+            )
+    if treatment_history:
+        supplied_parts.append(
+            "treatment history recorded separately from RNA (not inferred from these scores)"
+        )
+    if supplied_parts:
+        call = f"{call} Supplied clinical context: {'; '.join(supplied_parts)}.".strip()
+    return call
 
 
 def _score_axis_genes(sample_tpm, ref_by_sym, cancer_code, axis_genes):
@@ -118,6 +243,11 @@ def plot_subtype_signature(
     contrast_index=0,
     save_to_filename=None,
     save_dpi=300,
+    *,
+    supplied_diagnosis=None,
+    clinical_context=None,
+    treatment_history=None,
+    specimen_purpose=None,
 ):
     """Two-panel dot plot showing a subtype contrast.
 
@@ -208,35 +338,37 @@ def plot_subtype_signature(
     _draw_axis_panel(ax1, axis_a_all, axis_a_name)
     _draw_axis_panel(ax2, axis_b_all, axis_b_name)
 
-    # Determine which quadrant we're in
-    a_median_fold = np.median([g["log2_fold"] for g in axis_a_all]) if axis_a_all else 0
-    b_median_fold = np.median([g["log2_fold"] for g in axis_b_all]) if axis_b_all else 0
-    interp = contrast["interpretation"]
-    if a_median_fold > 0 and b_median_fold <= 0:
-        call = interp.get("a_up_b_down", "")
-    elif a_median_fold <= 0 and b_median_fold > 0:
-        call = interp.get("a_down_b_up", "")
-    elif a_median_fold <= 0 and b_median_fold <= 0:
-        call = interp.get("a_down_b_down", "")
-    else:
-        call = interp.get("a_up_b_up", "")
-
-    fig.suptitle(
-        f"{contrast['name']} — {cancer_code}", fontsize=13, fontweight="bold", y=1.02
+    # Determine the descriptive RNA program pattern without inventing clinical states.
+    a_median_fold = float(np.median([g["log2_fold"] for g in axis_a_all])) if axis_a_all else 0.0
+    b_median_fold = float(np.median([g["log2_fold"] for g in axis_b_all])) if axis_b_all else 0.0
+    purpose = _resolved_specimen_purpose(clinical_context, specimen_purpose)
+    call = _subtype_pattern_caption(
+        contrast,
+        a_median_fold,
+        b_median_fold,
+        purpose=purpose,
+        supplied_diagnosis=supplied_diagnosis,
+        cancer_code=cancer_code,
+        treatment_history=treatment_history,
     )
+
+    title = f"{contrast['name']} — {cancer_code}"
+    if purpose == "research":
+        title += " (research-only sample)"
+    fig.suptitle(title, fontsize=13, fontweight="bold", y=1.02)
+    fig.tight_layout()
     if call:
         fig.text(
             0.5,
-            -0.02,
-            fill(call, width=110),
+            -0.03,
+            fill(call, width=105),
             ha="center",
+            va="top",
             fontsize=11,
             style="italic",
             wrap=True,
             color="#333333",
         )
-
-    fig.tight_layout()
 
     if save_to_filename:
         fig.savefig(save_to_filename, dpi=save_dpi, bbox_inches="tight")

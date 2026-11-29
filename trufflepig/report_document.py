@@ -163,6 +163,7 @@ def build_figure_manifest(
     prefix: str,
     *,
     purity: "Purity",
+    purpose: str = "unknown",
 ) -> List[dict]:
     """The belief-gated reader-figure manifest: every registry figure, each with a
     ``present`` flag (True iff the pipeline actually emitted the plot — which it
@@ -244,6 +245,20 @@ def build_figure_manifest(
                 " Target source bands include the same-lineage reallocation stress test; "
                 "scenario-dependent targets have provisional source support."
             )
+        if purpose == "research" and caption:
+            if suffix == "subtype-signature.png":
+                caption = (
+                    "Research-only sample: cohort-relative expression of the displayed "
+                    "subtype-panel genes provides biological context. It does not establish "
+                    "a clinical subtype, treatment history, or patient therapy recommendation, "
+                    "and does not change the finalized report call."
+                )
+            else:
+                caption = (
+                    caption.replace("Patient bulk TPM", "Sample bulk TPM")
+                    .replace("Patient tumor-attributed TPM", "Sample tumor-attributed TPM")
+                    .replace("patient-matched normal specimen", "matched normal specimen")
+                )
         figure = find_figure(analyze_dir, prefix, suffix)
         if purity.unresolved_reason == "cancer_type_unresolved" and suffix in {
             "priority-targets.png", "priority-target-context.png", "actionable-targets.png",
@@ -292,6 +307,7 @@ def build_report_document(
             analyze_dir,
             prefix,
             purity=report_view.purity,
+            purpose=str((getattr(content, "identity", None) or {}).get("purpose") or "unknown"),
         ),
     }
     figures_by_suffix = {f["suffix"]: f for f in document["figures"] if f["present"]}
@@ -330,8 +346,9 @@ def write_report_document(
     # reader formats from this final document. --no-figures cannot leave dangling links.
     from .report_language import render_report_template
 
+    summary_title = (document.get("identity") or {}).get("title") or document["sample_id"]
     (analyze_dir / f"{prefix}-summary.md").write_text(render_report_template(
-        "report", sample_id=document["sample_id"], sections=document["sections"],
+        "report", sample_id=summary_title, sections=document["sections"],
     ))
     return path
 

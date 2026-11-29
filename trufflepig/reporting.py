@@ -1187,8 +1187,22 @@ def context_expression_band_cell(row):
     )
 
 
-def tpm_semantics_note() -> str:
+def tpm_semantics_note(purpose: str = "unknown") -> str:
     """Shared reader-facing key for measurements, model outputs, and references."""
+    if purpose == "research":
+        return (
+            "**Expression provenance key:** Sample bulk TPM (measured) is RNA abundance "
+            "in the analyzed specimen. Sample tumor-attributed TPM (estimated by RNA model), "
+            "Sample context TPM (RNA model estimate), and Estimated tumor fraction "
+            "are estimates from bulk-RNA decomposition, not measurements of purified "
+            "tumor cells. Cancer-cohort percentile (external reference panel) and "
+            "Healthy-tissue expression (external reference panel) compare the sample "
+            "with external reference cohorts. Expected lineage-normal contribution (external "
+            "reference panel; estimated by RNA model; not specimen-matched) is a modeled "
+            "component, not a separately measured matched normal sample. "
+            "Context TPM supports pathway comparisons but does not establish tumor "
+            "origin; RNA alone does not establish clinical assay eligibility."
+        )
     return (
         "**Expression provenance key:** Patient bulk TPM (measured) is RNA abundance "
         "in the mixed specimen. Patient tumor-attributed TPM (estimated by RNA model), "

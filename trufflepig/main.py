@@ -115,6 +115,7 @@ from .sample_context import (
     heuristic_support_label,
     infer_sample_context,
     length_pair_display_label,
+    length_pair_index_available,
     library_prep_clause,
     library_prep_display_label,
     mt_signal_limit_label,
@@ -3850,6 +3851,9 @@ def _analyze_body(run: AnalyzeRun):
                 cancer_type=effective_cancer_type,
                 save_to_filename=subtype_png,
                 save_dpi=output_dpi,
+                supplied_diagnosis=config.cancer_type,
+                clinical_context=config.clinical_context.public_dict(),
+                treatment_history=analysis.get("treatment_history"),
             )
             if fig is None:
                 subtype_png = None
@@ -8651,7 +8655,7 @@ def _generate_text_reports(
                 lines.append(
                     f"- **Technical RNA burden (raw)**: {technical_phrase}."
                 )
-                if sample_context.degradation_index is not None:
+                if length_pair_index_available(sample_context):
                     lines.append(
                         "- **QC-axis interpretation**: the degradation index is a "
                         "long/short transcript-pair check. It does not clear "
@@ -8781,7 +8785,7 @@ def _generate_text_reports(
                     f"- Severity: {sample_context.degradation_severity}"
                     + (
                         f" (length-pair index {sample_context.degradation_index:.2f})"
-                        if sample_context.degradation_index is not None
+                        if length_pair_index_available(sample_context)
                         else ""
                     )
                 )
@@ -9903,7 +9907,7 @@ def _build_target_report(
     if sample_context is not None and sample_context.is_degraded:
         index_str = (
             f" (length-pair index {sample_context.degradation_index:.2f})"
-            if sample_context.degradation_index is not None
+            if length_pair_index_available(sample_context)
             else ""
         )
         lines.append(

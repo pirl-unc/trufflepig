@@ -129,12 +129,56 @@ def _enforce_suite_lock(config):
     config._trufflepig_test_lock = lock_dir
 
 
+def _parse_shard_spec(raw):
+    """Parse ``INDEX/TOTAL`` (1-based) or return None when sharding is disabled."""
+    if raw is None:
+        return None
+    parts = str(raw).strip().split("/")
+    if len(parts) != 2:
+        raise pytest.UsageError(
+            f"invalid --shard={raw!r}; expected INDEX/TOTAL (1-based, e.g. 1/2)"
+        )
+    index = _positive_int(parts[0])
+    total = _positive_int(parts[1])
+    if index is None or total is None or index > total:
+        raise pytest.UsageError(
+            f"invalid --shard={raw!r}; expected 1 <= INDEX <= TOTAL"
+        )
+    return index, total
+
+
+def pytest_addoption(parser):
+    parser.addoption(
+        "--shard",
+        action="store",
+        default=None,
+        help="Run deterministic contiguous shard INDEX/TOTAL (1-based, e.g. 1/2).",
+    )
+
+
 def pytest_configure(config):
-    """Reject unsafe concurrency before xdist's session-start worker spawn."""
+    """Reject unsafe concurrency and invalid shard specs before worker spawn."""
+    _parse_shard_spec(config.getoption("--shard"))
     if hasattr(config, "workerinput"):
         return
     _enforce_worker_limit(config)
     _enforce_suite_lock(config)
+
+
+def pytest_collection_modifyitems(config, items):
+    """Partition collected tests into contiguous shards with zero drops or duplicates."""
+    spec = _parse_shard_spec(config.getoption("--shard"))
+    if spec is None:
+        return
+    index, total = spec
+    count = len(items)
+    start = ((index - 1) * count) // total
+    end = (index * count) // total
+    selected = items[start:end]
+    deselected = items[:start] + items[end:]
+    if deselected:
+        config.hook.pytest_deselected(items=deselected)
+    items[:] = selected
 
 
 def pytest_unconfigure(config):

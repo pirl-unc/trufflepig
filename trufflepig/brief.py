@@ -1951,20 +1951,6 @@ def mismatch_repair_summary_line(
     state_label = mismatch_repair_rna_state(analysis)
     if not state_label:
         return ""
-    if state_label == "Discordant":
-        scores = ", ".join(
-            f"{row.get('member', 'model')}: {row['msi_probability']:.5f}"
-            for row in mmr.get("member_probabilities", [])
-            if isinstance(row.get("msi_probability"), (int, float))
-        )
-        return (
-            "**Mismatch-repair RNA context:** MSI/MSS unresolved: the RNA models disagree "
-            f"({scores}; ensemble mean {p_msi:.2f}). The mean is a model score, not a "
-            "validated probability of clinical MSI-H. Use clinical MSI-PCR, MMR IHC or "
-            "validated MSI sequencing to determine status; this RNA result does not "
-            "support immunotherapy selection."
-        )
-    state = "MSI" if state_label == "MSI-like" else "MSS"
     mlh1 = mmr.get("mlh1_expression") or {}
     observed = {
         key: value for key, value in mlh1.items()
@@ -1972,6 +1958,26 @@ def mismatch_repair_summary_line(
         and isinstance(value, (int, float)) and not isinstance(value, bool)
         and math.isfinite(value) and value >= 0
     }
+    mlh1_tpm = f"{observed['tpm']:.3g}" if "tpm" in observed else ""
+    mlh1_cohort_percent = (
+        str(round(observed["cohort_ratio"] * 100))
+        if "tpm" in observed and "cohort_ratio" in observed else ""
+    )
+    if state_label == "Discordant":
+        scores = ", ".join(
+            f"{row.get('member', 'model')}: {row['msi_probability']:.5f}"
+            for row in mmr.get("member_probabilities", [])
+            if isinstance(row.get("msi_probability"), (int, float))
+        )
+        return render_report_paragraph(
+            "mismatch_repair_rna",
+            discordant=True,
+            member_scores=scores,
+            probability=f"{p_msi:.2f}",
+            mlh1_tpm=mlh1_tpm,
+            mlh1_cohort_percent=mlh1_cohort_percent,
+        )
+    state = "MSI" if state_label == "MSI-like" else "MSS"
     subtype_state = _mismatch_repair_state_from_code(winning_subtype)
 
     return render_report_paragraph(
@@ -1979,9 +1985,8 @@ def mismatch_repair_summary_line(
         context=str(mmr.get("context_group") or "").strip(),
         state_label=state_label,
         probability=f"{p_msi:.2f}",
-        mlh1_tpm=f"{observed['tpm']:.3g}" if "tpm" in observed else "",
-        mlh1_cohort_percent=str(round(observed["cohort_ratio"] * 100))
-        if "tpm" in observed and "cohort_ratio" in observed else "",
+        mlh1_tpm=mlh1_tpm,
+        mlh1_cohort_percent=mlh1_cohort_percent,
         subtype=winning_subtype if subtype_state else "",
         subtype_agrees=subtype_state == state,
     )

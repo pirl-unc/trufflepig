@@ -147,10 +147,33 @@ def heuristic_support_label(value: float | int | None) -> str:
         return "support unknown"
 
 
+def _valid_unit_fraction(value) -> Optional[float]:
+    """Return a finite real fraction in [0, 1], or None for missing/invalid input."""
+    if (
+        isinstance(value, Real)
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+        and 0.0 <= float(value) <= 1.0
+    ):
+        return float(value)
+    return None
+
+
+def _valid_length_pair_index(value) -> Optional[float]:
+    """Return a finite nonnegative length-pair index, or None if unavailable."""
+    if (
+        isinstance(value, Real)
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+        and float(value) >= 0.0
+    ):
+        return float(value)
+    return None
+
+
 def length_pair_index_available(sample_context: "SampleContext") -> bool:
     """Whether a finite reported index exists, independent of its severity."""
-    value = sample_context.degradation_index
-    return isinstance(value, Real) and not isinstance(value, bool) and math.isfinite(value) and value >= 0
+    return _valid_length_pair_index(sample_context.degradation_index) is not None
 
 
 def length_pair_display_label(sample_context: "SampleContext") -> str:
@@ -1119,7 +1142,7 @@ def _sample_context_concentration_line(sample_context: SampleContext) -> str:
 
     signals = sample_context.signals or {}
     level = str(signals.get("expression_concentration_level") or "").strip()
-    top_10_share = signals.get("top_10_share_of_total_tpm")
+    top_10_share = _valid_unit_fraction(signals.get("top_10_share_of_total_tpm"))
     if not level and top_10_share is None:
         return ""
     prefix = "TPM concentration"
@@ -1127,22 +1150,50 @@ def _sample_context_concentration_line(sample_context: SampleContext) -> str:
         prefix += f": {level}"
     parts = [prefix]
     if top_10_share is not None:
-        parts.append(f"top 10 {float(top_10_share):.0%}")
+        parts.append(f"top 10 {top_10_share:.0%}")
     return f"{parts[0]} ({', '.join(parts[1:])})" if len(parts) > 1 else parts[0]
 
 
 def _length_pair_plot_summary(index):
     """Describe the direction of this check without treating enrichment as integrity."""
-    if index is None or not math.isfinite(index):
+    valid_index = _valid_length_pair_index(index)
+    if valid_index is None:
         return "Not available", "Too few usable gene pairs to assess length bias."
-    if index > _THRESHOLDS["degradation_pair_biased_upper"]:
+    if valid_index > _THRESHOLDS["degradation_pair_biased_upper"]:
         return ("Long transcripts enriched",
                 "Library bias can affect this check; RNA integrity remains unresolved.")
-    if index < 0.55:
+    if valid_index < 0.55:
         return ("Long transcripts depleted",
                 "This pattern can support degradation; use the other quality evidence too.")
     return ("No strong length bias",
             "This check alone does not establish RNA integrity.")
+
+
+_DIAGNOSTIC_SIGNAL_LABELS = (
+    ("histone_fraction", "histone fraction"),
+    ("mt_fraction", "MT fraction"),
+    ("mt_rrna_fraction_of_mt", "MT-rRNA/MT-total ratio"),
+)
+
+
+def _unavailable_diagnostic_signal_detail(signals: dict) -> str:
+    """Explain explicitly absent/invalid diagnostic fractions without turning them into zeros."""
+    unavailable = [
+        label
+        for key, label in _DIAGNOSTIC_SIGNAL_LABELS
+        if key in signals and _valid_unit_fraction(signals.get(key)) is None
+    ]
+    if not unavailable:
+        return ""
+    mt_frac = _valid_unit_fraction(signals.get("mt_fraction"))
+    if unavailable == ["MT-rRNA/MT-total ratio"] and mt_frac == 0.0:
+        return "MT-rRNA/MT-total ratio not calculable (zero MT TPM denominator)."
+    joined = ", ".join(unavailable)
+    return (
+        joined[:1].upper()
+        + joined[1:]
+        + " unavailable; excluded from library-preparation inference."
+    )
 
 
 def plot_sample_context(
@@ -1163,9 +1214,10 @@ def plot_sample_context(
     severity = sample_context.degradation_severity
     if severity and severity != "none":
         condition += f" ({severity})"
-    length_label, length_detail = _length_pair_plot_summary(sample_context.degradation_index)
-    if sample_context.degradation_index is not None:
-        length_label += f" ({sample_context.degradation_index:.2f}x reference)"
+    valid_index = _valid_length_pair_index(sample_context.degradation_index)
+    length_label, length_detail = _length_pair_plot_summary(valid_index)
+    if valid_index is not None:
+        length_label += f" ({valid_index:.2f}x reference)"
     rows = [
         ("Library (inferred)", prep, "Compare RNA abundance with library preparation in mind."),
         ("RNA condition (inferred)", condition,
@@ -1174,20 +1226,27 @@ def plot_sample_context(
         ("Length-pair check", length_label, length_detail),
     ]
     signals = sample_context.signals or {}
-    share = signals.get("top_10_share_of_total_tpm")
+    share = _valid_unit_fraction(signals.get("top_10_share_of_total_tpm"))
     level = str(signals.get("expression_concentration_level") or "unclassified")
     if share is not None:
-        rows.append(("Expression concentration", f"Top 10 genes: {float(share):.1%} of RNA",
+        rows.append(("Expression concentration", f"Top 10 genes: {share:.1%} of RNA",
                      f"{level.capitalize()} concentration; " +
                      ("a few genes dominate the profile." if level in {"high", "extreme"}
                       else "not a direct measure of RNA integrity.")))
-    burden = float((signals.get("qc_class_shares") or {}).get("rrna_plus_mt_fraction") or 0)
-    if burden >= 0.10:
+    qc_shares = signals.get("qc_class_shares")
+    burden = _valid_unit_fraction(
+        qc_shares.get("rrna_plus_mt_fraction") if isinstance(qc_shares, dict) else None
+    )
+    if burden is not None and burden >= 0.10:
         rows.append(("Technical RNA burden", f"Mitochondrial / rRNA-like: {burden:.1%}",
                      "These RNAs can dominate normalized abundance estimates."))
     if sample_context.missing_mt:
         rows.append(("Measurement limit", "Mitochondrial signal limited",
                      mt_signal_limit_label(signals) + "; MT-based quality inference is unreliable."))
+    else:
+        unavailable_detail = _unavailable_diagnostic_signal_detail(signals)
+        if unavailable_detail:
+            rows.append(("Measurement limit", "Diagnostic QC signal unavailable", unavailable_detail))
 
     fig, ax = plt.subplots(figsize=(10, 1.18 * len(rows)))
     ax.set(xlim=(0, 1), ylim=(len(rows), 0))

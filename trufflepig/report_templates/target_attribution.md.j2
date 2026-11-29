@@ -1,4 +1,5 @@
-**{{ symbol }}:** Patient bulk TPM (measured): {{ bulk }}.
-Patient tumor-attributed TPM (estimated by RNA model): {{ tumor }}; estimated tumor share of this gene's bulk RNA {{ fraction }}.
+{% set subject = 'Sample' if purpose | default('unknown') == 'research' else 'Patient' -%}
+**{{ symbol }}:** {{ subject }} bulk TPM (measured): {{ bulk }}.
+{{ subject }} tumor-attributed TPM (estimated by RNA model): {{ tumor }}; estimated tumor share of this gene's bulk RNA {{ fraction }}.
 Top estimated background contribution: {{ component }} ({{ component_tpm }} TPM).
 {{ reason }}.
