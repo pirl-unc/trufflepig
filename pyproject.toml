@@ -1,6 +1,8 @@
 [project]
 name = "pirl-trufflepig"
 requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 authors = [ {name="Alex Rubinsteyn", email="alex.rubinsteyn@unc.edu" } ]
 description = "RNA tumor analysis, therapeutic evidence, and decision-aligned reports driven by pirlygenes gene sets."
 classifiers = [
@@ -8,7 +10,6 @@ classifiers = [
     "Environment :: Console",
     "Operating System :: OS Independent",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: Apache Software License",
     "Topic :: Scientific/Engineering :: Bio-Informatics",
 ]
 readme = "README.md"
@@ -61,15 +62,16 @@ dependencies = [
 version = {attr = "trufflepig.version.__version__"}
 
 [tool.setuptools]
-packages = [
-    "trufflepig",
-    "trufflepig.analyze",
-    "trufflepig.decomposition",
-    "trufflepig.web",
-]
+include-package-data = false
+
+[tool.setuptools.packages.find]
+include = ["trufflepig*"]
 
 [tool.setuptools.package-data]
-trufflepig = ["py.typed", "data/*.csv", "data/*.csv.gz", "data/*.txt.gz", "data/LICENCE-*.md", "report_templates/*.j2", "web/static/*", "web/templates/*"]
+trufflepig = ["py.typed"]
+"trufflepig.data" = ["*.csv", "*.csv.gz", "*.txt.gz", "LICENCE-*.md"]
+"trufflepig.report_templates" = ["*.j2"]
+"trufflepig.web.static" = ["*"]
 
 
 [project.optional-dependencies]
@@ -94,7 +96,7 @@ test = [
 trufflepig = "trufflepig.cli:main"
 
 [build-system]
-requires = ["setuptools>=61", "wheel"]
+requires = ["setuptools>=77.0.3", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [tool.ruff]
