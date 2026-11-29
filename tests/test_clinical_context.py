@@ -740,3 +740,196 @@ def test_protein_conflict_is_decided_by_limitation_code_not_wording():
     decision = evaluate_msi_mmr(ctx)
     assert decision.status == "conflicting"
     assert decision.assays[0]["limitation_codes"] == [PROTEIN_RESULT_CONFLICT]
+
+
+@pytest.mark.parametrize(
+    "mlh1_expression,expected_phrase,forbidden_phrase",
+    [
+        (
+            {"tpm": 18.0, "cohort_ratio": 1.01},
+            "MLH1 bulk RNA measures 18 TPM (101% of the cohort-typical level)",
+            "POLE proofreading mutation",
+        ),
+        (
+            {"tpm": 4.0, "cohort_ratio": 0.24},
+            "MLH1 bulk RNA measures 4 TPM (24% of the cohort-typical level)",
+            "promoter silencing",
+        ),
+        (
+            None,
+            "RNA expression does not establish clinical MSI/MMR status or immunotherapy eligibility",
+            "MLH1 bulk RNA measures",
+        ),
+    ],
+)
+def test_mlh1_high_low_and_missing_cases_agree_across_json_disk_markdown_and_pdf(
+    tmp_path, monkeypatch, mlh1_expression, expected_phrase, forbidden_phrase
+):
+    from pypdf import PdfReader
+    import trufflepig.brief as brief
+    from trufflepig.analyze.models import AnalyzeConfig, AnalyzePaths, AnalyzeRun, InputResolution
+    from trufflepig.analyze.flow import write_analysis_output_records
+    from trufflepig.report_content import build_report_content
+    from trufflepig.report_view import build_report_view
+
+    ctx = context()
+    analysis = colorectal_analysis(ctx)
+    mmr = {"context_group": "CRC", "msi_probability": 0.81}
+    if mlh1_expression is not None:
+        mmr["mlh1_expression"] = mlh1_expression
+    monkeypatch.setattr(
+        brief,
+        "mismatch_repair_summary_context",
+        lambda _analysis: {"details": {"mismatch_repair": mmr}},
+    )
+    prefix = "mmr-parity"
+    view = build_report_view(analysis, sample_id=prefix)
+    content = build_report_content(analysis, pd.DataFrame(), "COAD", "", report_view=view)
+    run = AnalyzeRun(
+        AnalyzeConfig(input_path="synthetic.tsv", clinical_context=ctx),
+        InputResolution("synthetic.tsv", None, False, "gene"),
+        AnalyzePaths(tmp_path, prefix, prefix),
+    )
+    write_analysis_output_records(run, view, content=content)
+    disk_md = (tmp_path / f"{prefix}-summary.md").read_text()
+    document = json.loads((tmp_path / f"{prefix}-report.json").read_text())
+    paragraph = next(
+        b["text"]
+        for s in document["sections"]
+        for b in s["blocks"]
+        if "Mismatch-repair RNA context:" in b.get("text", "")
+    )
+    pdf = PdfReader(tmp_path / f"{prefix}-interpretive-report.pdf")
+    pdf_text = " ".join(" ".join(p.extract_text() for p in pdf.pages).split())
+    assert expected_phrase in disk_md and expected_phrase in paragraph and expected_phrase in pdf_text
+    assert forbidden_phrase not in disk_md and forbidden_phrase not in paragraph and forbidden_phrase not in pdf_text
+
+
+def test_same_basename_quantifier_dirs_and_multisample_selectors_stay_distinguishable(tmp_path):
+    from pypdf import PdfReader
+    from trufflepig.analyze.models import AnalyzeConfig, AnalyzePaths, AnalyzeRun, InputResolution
+    from trufflepig.analyze.flow import write_analysis_output_records
+    from trufflepig.report_content import build_report_content
+    from trufflepig.report_view import build_report_view
+
+    def emit(subdir, *, source_path, selector="", selector_col="", fallback="kallisto_expression", ctx=None):
+        out = tmp_path / subdir
+        out.mkdir()
+        ctx = ctx or ClinicalContext()
+        analysis = {
+            **colorectal_analysis(ctx),
+            "report_input": {
+                "source_path": source_path,
+                "sample_selector": selector,
+                "selector_column": selector_col,
+            },
+        }
+        view = build_report_view(analysis, sample_id=fallback)
+        content = build_report_content(analysis, pd.DataFrame(), "COAD", "", report_view=view, prefix="out")
+        run = AnalyzeRun(
+            AnalyzeConfig(
+                input_path=source_path,
+                sample_id_col=selector_col or None,
+                sample_id_value=selector or None,
+                clinical_context=ctx,
+            ),
+            InputResolution(source_path, None, False, "gene"),
+            AnalyzePaths(out, "out", fallback),
+        )
+        write_analysis_output_records(run, view, content=content)
+        md = (out / "out-summary.md").read_text()
+        doc = json.loads((out / "out-report.json").read_text())
+        pdf_pages = [p.extract_text() for p in PdfReader(out / "out-interpretive-report.pdf").pages]
+        return md, doc, " ".join(" ".join(pdf_pages).split()), pdf_pages
+
+    from trufflepig.report_language import report_plain_text
+
+    # Same generic quantifier directory basename, omitted metadata -> distinguishable honest fallback.
+    md_a, doc_a, pdf_a, _ = emit("a", source_path="/runs/alpha/kallisto_expression/abundance.tsv")
+    md_b, doc_b, pdf_b, _ = emit("b", source_path="/runs/beta/kallisto_expression/abundance.tsv")
+    assert doc_a["identity"]["document_id"] != doc_b["identity"]["document_id"]
+    assert doc_a["identity"]["title"] != doc_b["identity"]["title"]
+    assert doc_a["identity"]["purpose"] == "unknown"
+    assert report_plain_text(md_a.splitlines()[0]) == f"# Summary: {doc_a['identity']['title']}"
+    assert report_plain_text(md_b.splitlines()[0]) == f"# Summary: {doc_b['identity']['title']}"
+    assert doc_a["identity"]["document_id"] in pdf_a and doc_b["identity"]["document_id"] in pdf_b
+    assert "/runs/alpha/kallisto_expression/abundance.tsv" in report_plain_text(md_a)
+    assert "/runs/alpha/kallisto_expression/abundance.tsv" in pdf_a
+
+    # Multi-sample table: same source file, different selectors -> distinguishable & selector preserved.
+    md_s1, doc_s1, pdf_s1, _ = emit(
+        "ms1", source_path="cohort_matrix.tsv", selector="S_001", selector_col="sample_id", fallback="S_001"
+    )
+    md_s2, doc_s2, pdf_s2, _ = emit(
+        "ms2", source_path="cohort_matrix.tsv", selector="S_002", selector_col="sample_id", fallback="S_002"
+    )
+    assert doc_s1["identity"]["document_id"] != doc_s2["identity"]["document_id"]
+    assert "Sample selector: S_001 (column sample_id)" in md_s1.replace(r"\_", "_")
+    assert "Sample selector: S_001 (column sample_id)" in pdf_s1
+    assert "Sample selector: S_002 (column sample_id)" in pdf_s2
+
+
+def test_written_summary_and_research_terminology_and_no_cell_line_filename_inference(tmp_path):
+    from pypdf import PdfReader
+    from trufflepig.analyze.models import AnalyzeConfig, AnalyzePaths, AnalyzeRun, InputResolution
+    from trufflepig.analyze.flow import write_analysis_output_records
+    from trufflepig.report_content import build_report_content
+    from trufflepig.report_view import build_report_view
+
+    # Filename-only resemblance to a cell line must NOT infer research purpose.
+    no_ctx = ClinicalContext()
+    baseline = {
+        **colorectal_analysis(no_ctx),
+        "report_input": {"source_path": "/data/HCC1395_kallisto.tsv", "sample_selector": "HCC1395"},
+    }
+    view_cell_name = build_report_view(baseline, sample_id="HCC1395")
+    content_cell_name = build_report_content(baseline, pd.DataFrame(), "COAD", "", report_view=view_cell_name)
+    assert content_cell_name.identity["purpose"] == "unknown"
+
+    # Explicit research-only specimen preserves display title in written summary.md and uses sample terminology.
+    research_ctx = replace(
+        context(assay("MSI-H")),
+        specimen=SpecimenMetadata(
+            display_label="HCC1395 reference cell line (α-replicate)",
+            purpose="research",
+            cell_line_id="HCC1395",
+            source=ClinicalSource(title="Public reference catalog"),
+        ),
+    )
+    research_analysis = {
+        **colorectal_analysis(research_ctx),
+        "report_input": {"source_path": "/data/HCC1395_kallisto.tsv", "sample_selector": "HCC1395"},
+    }
+    prefix = "hcc1395-research"
+    view = build_report_view(research_analysis, sample_id="kallisto_expression")
+    content = build_report_content(research_analysis, pd.DataFrame(), "COAD", "", report_view=view, prefix=prefix)
+    run = AnalyzeRun(
+        AnalyzeConfig(input_path="/data/HCC1395_kallisto.tsv", clinical_context=research_ctx),
+        InputResolution("/data/HCC1395_kallisto.tsv", None, False, "gene"),
+        AnalyzePaths(tmp_path, prefix, "kallisto_expression"),
+    )
+    write_analysis_output_records(run, view, content=content)
+    disk_md = (tmp_path / f"{prefix}-summary.md").read_text()
+    doc = json.loads((tmp_path / f"{prefix}-report.json").read_text())
+    pdf = PdfReader(tmp_path / f"{prefix}-interpretive-report.pdf")
+    pdf_text = " ".join(" ".join(p.extract_text() for p in pdf.pages).split())
+
+    # Written Markdown must preserve the explicit display label (not revert to kallisto_expression).
+    assert "HCC1395 reference cell line" in disk_md.splitlines()[0]
+    assert "kallisto_expression" not in disk_md.splitlines()[0]
+    # Research-only framing and sample terminology across Markdown, JSON figure captions, and PDF.
+    assert "Research-only sample" in disk_md and "Research-only sample" in pdf_text
+    assert "Sample bulk TPM (measured)" in disk_md and "Sample bulk TPM (measured)" in pdf_text
+    assert "Sample tumor-attributed TPM" in disk_md and "Sample tumor-attributed TPM" in pdf_text
+    assert "do not request personal treatment-fitness information" in disk_md
+    assert "Research hypothesis" in disk_md
+    assert "Patient bulk TPM" not in disk_md and "Patient bulk TPM" not in pdf_text
+    assert "Patient tumor-attributed TPM" not in disk_md and "Patient tumor-attributed TPM" not in pdf_text
+    for fig in doc["figures"]:
+        assert "Patient bulk TPM" not in (fig["caption"] or "")
+        assert "Patient tumor-attributed TPM" not in (fig["caption"] or "")
+        assert "patient-matched normal" not in (fig["caption"] or "")
+    for page in pdf.pages:
+        page_text = page.extract_text()
+        assert doc["identity"]["document_id"] in page_text
+        assert "Research only" in page_text

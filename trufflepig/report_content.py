@@ -510,7 +510,7 @@ def build_report_content(
                 f"{cancer_code} is not yet in the curated key-genes panel; no disease-specific therapy shortlist is available."
             )
         ]
-    therapies.append(paragraph(tpm_semantics_note()))
+    therapies.append(paragraph(tpm_semantics_note(purpose=identity["purpose"])))
 
     if spindle_guidance:
         therapies.append(paragraph(spindle_guidance["therapy"]))
@@ -530,8 +530,12 @@ def build_report_content(
             "kind": "table",
             "headers": [
                 "Target",
-                "Recommendation",
-                "Patient tumor-attributed TPM (estimated by RNA model)",
+                "Research hypothesis" if research else "Recommendation",
+                (
+                    "Sample tumor-attributed TPM (estimated by RNA model)"
+                    if research
+                    else "Patient tumor-attributed TPM (estimated by RNA model)"
+                ),
                 "Evidence source",
             ],
             "rows": [
@@ -634,6 +638,8 @@ def build_report_content(
             )
 
     request_blocks = []
+    if research:
+        request_blocks.append(paragraph(render_report_paragraph("research_information")))
     citations_by_agent = {}
     for assessment in assessments:
         citations_by_agent.setdefault(assessment["agent"], [])
@@ -718,6 +724,7 @@ def build_report_content(
                         component=row["component"] if row["component"] != "—" else "none estimated",
                         component_tpm=brief.format_trace_tpm(row["component_tpm"]),
                         reason=row["reason"],
+                        purpose=identity["purpose"],
                     )
                 )
             )

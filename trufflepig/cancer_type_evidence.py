@@ -4452,8 +4452,9 @@ def _cohort_bulk_gene_median(reference_code: str, gene: str) -> float | None:
     """Cohort-median BULK clean-TPM for one gene, or ``None`` if unavailable.
 
     Bulk (not deconvolved) on purpose: the denominator must match the *bulk* sample
-    MLH1 the classifier surfaces, and the MSI-vs-MSS calibration (~0.2-0.3x silenced
-    vs ~1x retained) was measured on these same bulk cohort medians.
+    MLH1 clean-TPM the classifier surfaces so cohort-relative comparisons stay on
+    the same scale. This comparison is an RNA observation only and does not
+    establish MLH1 protein retention, promoter methylation, or MMR status.
     """
     code = _clean(reference_code)
     if not code or not gene:
@@ -4505,7 +4506,7 @@ def _enrich_mmr_vote_mlh1_cohort_context(
         return vote_dict
     mlh1 = details.get("mlh1_expression")
     tpm = mlh1.get("tpm") if isinstance(mlh1, Mapping) else None
-    if not isinstance(tpm, (int, float)):
+    if not isinstance(tpm, (int, float)) or isinstance(tpm, bool) or not np.isfinite(tpm) or tpm < 0:
         return vote_dict
     median = _cohort_bulk_gene_median(reference_code, "MLH1") if reference_code else None
     if not isinstance(median, (int, float)) or median <= 0:

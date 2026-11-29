@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -143,3 +145,43 @@ def test_wrapper_lock_authorizes_only_its_direct_pytest_child(tmp_path):
 
     assert intermediary.returncode == 4
     assert "refusing concurrent test run" in intermediary.stderr
+
+
+def test_shard_option_partitions_collected_tests_without_drops_or_duplicates(tmp_path):
+    lock_base = tmp_path / "locks"
+    lock_base.mkdir()
+
+    def collect(*extra):
+        result = _pytest_probe(
+            "--collect-only",
+            "-q",
+            *extra,
+            str(__file__),
+            env_updates={"TRUFFLEPIG_TEST_LOCK_DIR": str(lock_base / f"lock-{len(extra)}-{'-'.join(extra).replace('/', '_')}")},
+        )
+        assert result.returncode == 0, result.stderr
+        return [
+            line.strip()
+            for line in result.stdout.splitlines()
+            if line.strip().startswith("tests/")
+        ]
+
+    full = collect()
+    shard1 = collect("--shard", "1/2")
+    shard2 = collect("--shard", "2/2")
+    assert shard1 and shard2
+    assert set(shard1).isdisjoint(shard2)
+    assert shard1 + shard2 == full
+
+
+@pytest.mark.parametrize("bad_shard", ["0/2", "3/2", "1/0", "bad", "1/2/3"])
+def test_invalid_shard_spec_fails_closed(tmp_path, bad_shard):
+    result = _pytest_probe(
+        "--collect-only",
+        "--shard",
+        bad_shard,
+        str(__file__),
+        env_updates={"TRUFFLEPIG_TEST_LOCK_DIR": str(tmp_path / f"bad-{bad_shard.replace('/', '_')}.lock")},
+    )
+    assert result.returncode == 4
+    assert "invalid --shard=" in result.stderr
