@@ -102,3 +102,10 @@ def _close_matplotlib_figures():
     if _tests_since_gc >= _GC_COLLECT_INTERVAL:
         _tests_since_gc = 0
         gc.collect()
+        if sys.platform.startswith("linux"):
+            try:
+                import ctypes
+
+                ctypes.CDLL("libc.so.6").malloc_trim(0)
+            except Exception:
+                pass

@@ -36,6 +36,9 @@ jobs:
     env:
       MPLBACKEND: Agg
       TEST_SH_MAX: "1"
+      # Cap glibc malloc arenas so Arrow/NumPy/sklearn allocations stay well
+      # within the 7 GB GitHub-hosted runner RAM budget.
+      MALLOC_ARENA_MAX: "2"
     strategy:
       # Report every Python version and shard result rather than cancelling the
       # matrix on the first failure.
@@ -108,13 +111,21 @@ jobs:
           # tests would silently *skip* and CI would go green without them.
           python -c "from pyensembl import EnsemblRelease; releases = (75, 81, 112, 114, 115); assert all(EnsemblRelease(r).genes_by_name('TP53') for r in releases); print(f'Ensembl releases {releases} ready')"
 
-      - name: Run cancer-type evidence tests (shard 1/2)
+      - name: Run cancer-type evidence tests (shard 1/4)
         if: matrix.shard == 'evidence-1'
-        run: bash test.sh -v -n 0 --shard 1/2 tests/test_cancer_type_evidence.py
+        run: bash test.sh -v -n 0 --shard 1/4 tests/test_cancer_type_evidence.py
 
-      - name: Run cancer-type evidence tests (shard 2/2)
+      - name: Run cancer-type evidence tests (shard 2/4)
+        if: matrix.shard == 'evidence-1'
+        run: bash test.sh -v -n 0 --shard 2/4 tests/test_cancer_type_evidence.py
+
+      - name: Run cancer-type evidence tests (shard 3/4)
         if: matrix.shard == 'evidence-2'
-        run: bash test.sh -v -n 0 --shard 2/2 tests/test_cancer_type_evidence.py
+        run: bash test.sh -v -n 0 --shard 3/4 tests/test_cancer_type_evidence.py
+
+      - name: Run cancer-type evidence tests (shard 4/4)
+        if: matrix.shard == 'evidence-2'
+        run: bash test.sh -v -n 0 --shard 4/4 tests/test_cancer_type_evidence.py
 
       - name: Run unit tests (shard 1/2)
         if: matrix.shard == 'unit-1'
