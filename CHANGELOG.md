@@ -8,6 +8,23 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 Shipped entries are grouped under their release version; work not yet assigned
 to a release remains grouped under its merging PR.
 
+## 1.33.1 — 2026-11-30 — modularize cancer_type_evidence and main monoliths
+
+- Decomposed `trufflepig/cancer_type_evidence.py` (11,132 → 389 lines) into
+  12 acyclic, domain-cohesive submodules under `trufflepig/_evidence/`
+  (`_constants`, `_ontology`, `_models`, `_context_conflicts`, `_channels`,
+  `_contrast`, `_reference_panels`, `_panels_and_rare`, `_reference_features`,
+  `_learned_classifier`, `_learned_consensus`, `_selection`, plus `_facade`),
+  preserving 100% of exported symbols, `@lru_cache` objects, and monkeypatch
+  seams on `trufflepig.cancer_type_evidence`.
+- Decomposed `trufflepig/main.py` (11,474 → 344 lines) into 11 acyclic,
+  domain-cohesive submodules under `trufflepig/_analysis/` (`_constants`,
+  `_registry_cli`, `_io_and_qc`, `_display`, `_decomposition_purity`,
+  `_scope_context`, `_report_differential`, `_report_evidence`,
+  `_report_text`, `_report_targets`, `_pipeline`, plus `_facade`), preserving
+  100% of exported symbols, `@lru_cache` objects, `--no-figures` patching, and
+  monkeypatch seams on `trufflepig.main`.
+
 ## 1.33.0 — 2026-11-30 — calibrated RNA-only clinical biomarker proxies & CI shard hardening
 
 - Added `trufflepig/rna_biomarker_proxies.py` implementing four calibrated,
