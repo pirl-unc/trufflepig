@@ -17,7 +17,7 @@ from ..analyze import (
 from ..tumor_purity import (
     analyze_sample,
     get_tumor_purity_parameters,
-    plot_sample_summary,
+    plot_sample_summary as _default_plot_sample_summary,
     plot_tumor_purity,
     plot_purity_method_comparison,
     plot_cancer_type_hypotheses,
@@ -1959,7 +1959,10 @@ def _analyze_body(run: AnalyzeRun):
     # the fix for the 78%-vs-10% headline-purity contradiction; do not move the
     # render back above the purity-finalization block.
     if plot_ctx.enabled:
-        main_attr("plot_sample_summary", plot_sample_summary)(
+        plot_sample_summary = main_attr(
+            "plot_sample_summary", _default_plot_sample_summary
+        )
+        plot_sample_summary(
             df_expr,
             cancer_type=reference_cancer_code,
             sample_mode=analysis["sample_mode"],
