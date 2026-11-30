@@ -114,41 +114,41 @@ jobs:
       - name: Run cancer-type evidence tests (shard 1/4)
         if: matrix.shard == 'evidence-1'
         timeout-minutes: 15
-        run: bash test.sh -v -n 0 -o faulthandler_timeout=180 --shard 1/4 tests/test_cancer_type_evidence.py
+        run: bash test.sh -v -n 0 --shard 1/4 tests/test_cancer_type_evidence.py
 
       - name: Run cancer-type evidence tests (shard 2/4)
         if: matrix.shard == 'evidence-1'
         timeout-minutes: 15
-        run: bash test.sh -v -n 0 -o faulthandler_timeout=180 --shard 2/4 tests/test_cancer_type_evidence.py
+        run: bash test.sh -v -n 0 --shard 2/4 tests/test_cancer_type_evidence.py
 
       - name: Run sarcoma identity regression tests (shard 1/2)
         # Split the reference-backed sarcoma selector suite across two fresh
         # subprocesses so peak RSS stays well below the 7 GB runner ceiling.
         if: matrix.shard == 'evidence-1'
         timeout-minutes: 15
-        run: bash test.sh -v -n 0 -o faulthandler_timeout=180 --shard 1/2 tests/test_sarcoma_identity_policy.py
+        run: bash test.sh -v -n 0 --shard 1/2 tests/test_sarcoma_identity_policy.py
 
       - name: Run cancer-type evidence tests (shard 3/4)
         if: matrix.shard == 'evidence-2'
         timeout-minutes: 15
-        run: bash test.sh -v -n 0 -o faulthandler_timeout=180 --shard 3/4 tests/test_cancer_type_evidence.py
+        run: bash test.sh -v -n 0 --shard 3/4 tests/test_cancer_type_evidence.py
 
       - name: Run cancer-type evidence tests (shard 4/4)
         if: matrix.shard == 'evidence-2'
         timeout-minutes: 15
-        run: bash test.sh -v -n 0 -o faulthandler_timeout=180 --shard 4/4 tests/test_cancer_type_evidence.py
+        run: bash test.sh -v -n 0 --shard 4/4 tests/test_cancer_type_evidence.py
 
       - name: Run sarcoma identity regression tests (shard 2/2)
         if: matrix.shard == 'evidence-2'
         timeout-minutes: 15
-        run: bash test.sh -v -n 0 -o faulthandler_timeout=180 --shard 2/2 tests/test_sarcoma_identity_policy.py
+        run: bash test.sh -v -n 0 --shard 2/2 tests/test_sarcoma_identity_policy.py
 
       - name: Run unit tests (shard 1/2)
         if: matrix.shard == 'unit-1'
         timeout-minutes: 25
-        run: bash test.sh -v -n 0 -o faulthandler_timeout=180 --shard 1/2 tests --ignore=tests/test_cancer_type_evidence.py --ignore=tests/test_sarcoma_identity_policy.py
+        run: bash test.sh -v -n 0 --shard 1/2 tests --ignore=tests/test_cancer_type_evidence.py --ignore=tests/test_sarcoma_identity_policy.py
 
       - name: Run unit tests (shard 2/2)
         if: matrix.shard == 'unit-2'
         timeout-minutes: 25
-        run: bash test.sh -v -n 0 -o faulthandler_timeout=180 --shard 2/2 tests --ignore=tests/test_cancer_type_evidence.py --ignore=tests/test_sarcoma_identity_policy.py
+        run: bash test.sh -v -n 0 --shard 2/2 tests --ignore=tests/test_cancer_type_evidence.py --ignore=tests/test_sarcoma_identity_policy.py
