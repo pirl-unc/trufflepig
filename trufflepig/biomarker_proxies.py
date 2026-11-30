@@ -411,16 +411,41 @@ def score_rna_biomarker_proxies(
     *,
     ranges_df=None,
     purity: Mapping[str, Any] | None = None,
+    analysis: Mapping[str, Any] | None = None,
+    clinical_context: Any = None,
+    therapy_response_scores: Mapping[str, Any] | None = None,
+    mmr_vote: Mapping[str, Any] | None = None,
+    include_her2: bool = True,
+    include_clinical_proxies: bool = True,
+    include_proxies: tuple[str, ...] | list[str] | set[str] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Return the versioned RNA-only proxy collection for one sample."""
+    from .rna_biomarker_proxies import score_clinical_rna_biomarker_proxies
 
-    her2 = score_her2_rna_proxy(
-        sample_tpm_by_symbol,
-        reference_cancer_type,
-        ranges_df=ranges_df,
-        purity=purity,
-    )
-    return {"her2": her2.to_dict()}
+    out: dict[str, dict[str, Any]] = {}
+    if include_her2 and (include_proxies is None or "her2" in set(include_proxies)):
+        her2 = score_her2_rna_proxy(
+            sample_tpm_by_symbol,
+            reference_cancer_type,
+            ranges_df=ranges_df,
+            purity=purity,
+        )
+        out["her2"] = her2.to_dict()
+    if include_clinical_proxies:
+        out.update(
+            score_clinical_rna_biomarker_proxies(
+                sample_tpm_by_symbol,
+                reference_cancer_type,
+                ranges_df=ranges_df,
+                purity=purity,
+                mmr_vote=mmr_vote,
+                clinical_context=clinical_context,
+                therapy_response_scores=therapy_response_scores,
+                analysis=analysis,
+                include_proxies=include_proxies,
+            )
+        )
+    return out
 
 
 _HER2_TEXT = re.compile(r"\b(?:her2|erbb2)\b", re.IGNORECASE)

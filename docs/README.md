@@ -16,6 +16,10 @@ notes only when you need their implementation detail.
    sibling-panel leakage.
 4. [Variant inputs and coordinate provenance](./variant-inputs.md) — the typed
    exact/symbolic variant contract, source identity, and build checks.
+5. [RNA-only clinical biomarker proxies](./rna-biomarker-proxies.md) —
+   per-family and purity calibration, validation notes, clinical guardrails,
+   and confirmatory assay boundaries for MSI/MMR, HRD, PTEN/PI3K, PSMA/FOLH1,
+   and HER2 proxies.
 
 ## Classifier evidence and design records
 

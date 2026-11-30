@@ -112,6 +112,8 @@ ignore = ["E402", "E501"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Dump all thread stack traces if any single test hangs past 180s (zero extra deps).
+faulthandler_timeout = 180
 # Keep direct/IDE pytest launches serial.  test.sh is the only supported place
 # that enables xdist, after sizing workers against live RAM and taking the
 # cross-process suite lock.  A root conftest guard rejects unsafe overrides.

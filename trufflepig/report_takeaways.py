@@ -180,10 +180,16 @@ def sample_takeaways(analysis, ranges_df, report_view, disease_state=""):
                 text += " Bulk EMT RNA can reflect muscle or stroma; it does not establish a tumor-cell transition."
             blocks.append({"kind": "bullet", "text": text, "detail": not bool(disease_state),
                            "figure_suffixes": ["therapy-pathway-state.png"]})
-    her2 = brief.her2_proxy_summary_line(analysis)
-    if her2:
-        status = ((analysis.get("rna_biomarker_proxies") or {}).get("her2") or {}).get("status")
-        blocks.append({"kind": "bullet", "text": her2, "detail": status not in {"supported", "discordant"}})
+    from .rna_biomarker_proxies import rna_biomarker_proxy_summary_entries
+
+    for entry in rna_biomarker_proxy_summary_entries(analysis):
+        blocks.append(
+            {
+                "kind": "bullet",
+                "text": entry["text"],
+                "detail": not bool(entry["highlight"]),
+            }
+        )
     site = brief._inferred_site_context_line(analysis)
     if site:
         blocks.append({"kind": "bullet", "text": site})
@@ -227,7 +233,11 @@ def therapeutic_lead_basis(assessment, analysis):
     if eligibility.get("direct_evidence_supported"):
         return "Supplied clinical evidence supports the biomarker requirement."
     if any(r["kind"] == "msi_high" for r in requirements):
-        if mismatch_repair_rna_state(analysis) == "MSI-like":
+        msi_proxy = (analysis.get("rna_biomarker_proxies") or {}).get("msi_mmr") or {}
+        if (
+            mismatch_repair_rna_state(analysis) == "MSI-like"
+            or msi_proxy.get("status") == "supported"
+        ):
             return "MSI-like RNA prioritizes testing; clinical MSI-H/dMMR is unconfirmed."
         return ""
     if any(r["kind"] in {"mutation", "tmb_high", "histology_only"} for r in requirements):
