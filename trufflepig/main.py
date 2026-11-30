@@ -130,10 +130,20 @@ from .sample_quality import assess_sample_quality
 from .rna_qc import collect_rna_quant_qc, rna_quant_qc_markdown
 from .therapy_response import infer_mapk_activity_sources, score_therapy_signatures
 from .biomarker_proxies import (
-    her2_proxy_therapy_context,
-    her2_proxy_summary_line,
     score_rna_biomarker_proxies,
     target_row_uses_her2,
+)
+from .rna_biomarker_proxies import (
+    resolve_hrd_family,
+    resolve_msi_mmr_family,
+    resolve_psma_folh1_family,
+    resolve_pten_pi3k_family,
+    rna_biomarker_proxy_summary_lines,
+    rna_biomarker_proxy_therapy_context,
+    target_row_uses_hrd,
+    target_row_uses_msi_mmr,
+    target_row_uses_psma_folh1,
+    target_row_uses_pten_pi3k,
 )
 from .cancer_type_signal_matrix import write_cancer_type_signal_artifacts
 from .format import (
@@ -3957,21 +3967,46 @@ def _analyze_body(run: AnalyzeRun):
                 ranges_df=ranges_df,
                 therapy_targets_loader=cancer_therapy_targets,
             )
-            her2_relevant = bool(
-                proxy_target_panel is not None
-                and any(
-                    target_row_uses_her2(row)
-                    for row in proxy_target_panel.to_dict("records")
-                )
+            panel_records = (
+                proxy_target_panel.to_dict("records")
+                if proxy_target_panel is not None
+                else []
             )
+            requested_proxies: list[str] = []
+            if any(target_row_uses_her2(row) for row in panel_records):
+                requested_proxies.append("her2")
+            if (
+                resolve_msi_mmr_family(expression_reference_cancer_code) != "other_solid"
+                or any(target_row_uses_msi_mmr(row) for row in panel_records)
+            ):
+                requested_proxies.append("msi_mmr")
+            if (
+                resolve_hrd_family(expression_reference_cancer_code) != "solid_other"
+                or any(target_row_uses_hrd(row) for row in panel_records)
+            ):
+                requested_proxies.append("hrd")
+            if (
+                resolve_pten_pi3k_family(expression_reference_cancer_code) != "solid_other"
+                or any(target_row_uses_pten_pi3k(row) for row in panel_records)
+            ):
+                requested_proxies.append("pten_pi3k")
+            if (
+                resolve_psma_folh1_family(expression_reference_cancer_code) != "solid_other"
+                or any(target_row_uses_psma_folh1(row) for row in panel_records)
+            ):
+                requested_proxies.append("psma_folh1")
             analysis["rna_biomarker_proxies"] = (
                 score_rna_biomarker_proxies(
                     sample_tpm_by_symbol,
                     expression_reference_cancer_code,
                     ranges_df=ranges_df,
                     purity=analysis.get("purity") or {},
+                    analysis=analysis,
+                    clinical_context=analysis.get("clinical_context"),
+                    therapy_response_scores=analysis.get("therapy_response_scores"),
+                    include_proxies=tuple(requested_proxies),
                 )
-                if her2_relevant
+                if requested_proxies
                 else {}
             )
             proxy_statuses = {
@@ -7385,9 +7420,8 @@ def _integrated_evidence_bullets(analysis, decomp_results=None):
         if mmr_line:
             bullets.append(f"- {mmr_line}")
 
-    her2_proxy_line = her2_proxy_summary_line(analysis)
-    if her2_proxy_line:
-        bullets.append(f"- {her2_proxy_line}")
+    for proxy_line in rna_biomarker_proxy_summary_lines(analysis):
+        bullets.append(f"- {proxy_line}")
 
     if candidate_trace:
         best = candidate_trace[0]
@@ -9996,9 +10030,9 @@ def _build_target_report(
                 )
                 if state_caution:
                     parts.append(f"current-therapy check: {state_caution}")
-                her2_context = her2_proxy_therapy_context(target_row, analysis)
-                if her2_context:
-                    parts.append(her2_context)
+                proxy_context = rna_biomarker_proxy_therapy_context(target_row, analysis)
+                if proxy_context:
+                    parts.append(proxy_context)
             return join_report_clauses(parts)
         if include_maturity:
             return target_interpretation_summary(
@@ -10048,9 +10082,9 @@ def _build_target_report(
             )
             if state_caution:
                 parts.append(f"current-therapy check: {state_caution}")
-            her2_context = her2_proxy_therapy_context(target_row, analysis)
-            if her2_context:
-                parts.append(her2_context)
+            proxy_context = rna_biomarker_proxy_therapy_context(target_row, analysis)
+            if proxy_context:
+                parts.append(proxy_context)
         return join_report_clauses(parts)
 
     def _low_purity_cap_audit_md(target_symbols):

@@ -8,6 +8,40 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/).
 Shipped entries are grouped under their release version; work not yet assigned
 to a release remains grouped under its merging PR.
 
+## 1.33.0 — 2026-11-30 — calibrated RNA-only clinical biomarker proxies & CI shard hardening
+
+- Added `trufflepig/rna_biomarker_proxies.py` implementing four calibrated,
+  explicitly `claim_scope="context_only"` (`eligibility_established=False`)
+  single-sample RNA biomarker proxies with per-tumor-family and purity
+  calibration, missing-gene and low-purity preservation, higher-authority
+  clinical assay reconciliation, and structured confirmatory assay requests:
+  - **MSI/MMR confirmatory-test triage** (`#148`): calibrates the existing
+    3-member MMR expression ensemble by tumor family (`colorectal`,
+    `gastric_upper_gi`, `endometrial_gyne`, `other_solid`) and purity,
+    preserves supplied validated MSI/MMR results as higher-authority evidence
+    with explicit clinical/RNA discordance detection, and distinguishes RNA
+    triage from validated eligibility in therapy rows and reports.
+  - **HRD-like transcriptional phenotype** (`#149`): estimates an HRD-like
+    phenotype combining core HRR suppression and proliferation-guarded
+    replication-stress/MMEJ compensation to prioritize tumor DNA HRR,
+    genomic-scar/LOH, and matched germline testing.
+  - **PTEN/PI3K functional-state proxy** (`#150`): combines bulk `PTEN`,
+    reliable modeled tumor attribution, cohort percentile, and downstream
+    PI3K/AKT/FOXO transcriptional activity with `supported` / `not_supported` /
+    `discordant` / `indeterminate` states requiring clinical PTEN IHC and DNA
+    confirmation.
+  - **PSMA/FOLH1 expression-context proxy** (`#151`): combines bulk `FOLH1`,
+    reliable modeled tumor attribution, prostate/selected-cancer reference
+    context, AR/neuroendocrine lineage state, and normal-tissue reference
+    liabilities (salivary gland, kidney, GI) to prioritize PSMA PET imaging
+    without substituting for it.
+- Documented per-family calibration, held-out/synthetic validation methodology,
+  and clinical guardrails in `docs/rna-biomarker-proxies.md`.
+- Hardened CI timeout behavior in `.github/workflows/tests.yml` and
+  `pyproject.toml` with `faulthandler_timeout = 180`, per-step
+  `timeout-minutes` bounds (`15m` evidence/sarcoma shards, `25m` unit shards),
+  and a `35m` job ceiling.
+
 ## 1.31.1 — 2026-11-27 — repository docs, notes, and scripts cleanup
 
 - Removed the unreferenced `uv.lock` file.

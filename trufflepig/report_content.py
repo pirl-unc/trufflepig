@@ -401,16 +401,29 @@ def build_report_content(
 
     # Report-level questions join therapy requirements before deduplication.
     from .brief import mismatch_repair_summary_context, mismatch_repair_rna_state
+    from .rna_biomarker_proxies import rna_biomarker_proxy_evidence_requests
+
     clinical_mmr = evaluate_msi_mmr(clinical_context)
     rna_mmr = mismatch_repair_summary_context(analysis)
     rna_state = mismatch_repair_rna_state(analysis)
+    msi_proxy = (analysis.get("rna_biomarker_proxies") or {}).get("msi_mmr") or {}
+    msi_proxy_status = str(msi_proxy.get("status") or "")
+    msi_proxy_discordant = bool(
+        (msi_proxy.get("supplied_clinical_evidence") or {}).get("discordant_with_rna")
+    )
     if clinical_mmr.assays:
         conclusion.append(paragraph(
             "**Clinical MSI/MMR evidence:** " + msi_mmr_requirement(analysis).description
         ))
-        if (clinical_mmr.status, rna_state) in {("positive", "MSS-like"), ("negative", "MSI-like")}:
+        if (
+            (clinical_mmr.status, rna_state) in {("positive", "MSS-like"), ("negative", "MSI-like")}
+            or msi_proxy_discordant
+        ):
+            discordant_label = rna_state or (
+                "MSI-like" if msi_proxy_status == "supported" else "MSS-like"
+            )
             conclusion.append(paragraph(render_report_paragraph(
-                "clinical_rna_discordance", rna_state=rna_state
+                "clinical_rna_discordance", rna_state=discordant_label
             )))
 
     from .infantile_spindle import infantile_spindle_guidance
@@ -446,8 +459,14 @@ def build_report_content(
                 if research else ("pathology report", "confirmed cancer type", "disease-defining molecular result"),
             )
         )
-    if rna_mmr or clinical_mmr.assays:
-        report_requirements.append(msi_mmr_requirement(analysis, rna_triage=rna_state == "MSI-like"))
+    if rna_mmr or clinical_mmr.assays or msi_proxy_status in {"supported", "discordant"}:
+        report_requirements.append(
+            msi_mmr_requirement(
+                analysis,
+                rna_triage=(rna_state == "MSI-like" or msi_proxy_status == "supported"),
+            )
+        )
+    report_requirements.extend(rna_biomarker_proxy_evidence_requests(analysis))
     clinical_requirements = []
     if selected_assessments and not research:
         clinical_requirement = EvidenceRequirement(

@@ -71,9 +71,9 @@ from .sample_context import (
 )
 from .infantile_spindle import infantile_spindle_guidance_markdown
 from .sarcoma_therapy import sarcoma_subtype_guidance_markdown
-from .biomarker_proxies import (
-    her2_proxy_summary_line,
-    her2_proxy_therapy_context,
+from .rna_biomarker_proxies import (
+    rna_biomarker_proxy_summary_lines,
+    rna_biomarker_proxy_therapy_context,
 )
 from .treatment_history import (
     assess_treatment_history,
@@ -487,7 +487,7 @@ def _expression_independent_evidence_gap(target_row, analysis) -> str:
     """Surface when non-expression eligibility evidence was not provided."""
     if not expression_independent_indication(target_row):
         return ""
-    proxy_context = her2_proxy_therapy_context(target_row, analysis)
+    proxy_context = rna_biomarker_proxy_therapy_context(target_row, analysis)
 
     def _with_proxy(message: str) -> str:
         return "; ".join(part for part in (message, proxy_context) if part)
@@ -2641,9 +2641,8 @@ def summary_conclusion_paragraphs(
     pathway_activity = _pathway_activity_line(analysis)
     if pathway_activity:
         lines.append(pathway_activity)
-    her2_proxy_line = her2_proxy_summary_line(analysis)
-    if her2_proxy_line:
-        lines.append(her2_proxy_line)
+    for proxy_line in rna_biomarker_proxy_summary_lines(analysis):
+        lines.append(proxy_line)
 
     lines.append("")
 
@@ -2775,9 +2774,8 @@ def build_actionable(
     disease_state_display = report_disease_state_text(disease_state, analysis=analysis)
     if disease_state_display:
         lines.append(f"\n{disease_state_display}")
-    her2_proxy_line = her2_proxy_summary_line(analysis)
-    if her2_proxy_line:
-        lines.append(f"\n{her2_proxy_line}")
+    for proxy_line in rna_biomarker_proxy_summary_lines(analysis):
+        lines.append(f"\n{proxy_line}")
     lines.append("")
 
     history_lines = treatment_history_summary_lines(analysis)
