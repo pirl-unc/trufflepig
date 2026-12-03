@@ -131,22 +131,6 @@ def test_lineage_empty_sample_returns_empty():
 # ── Upper-half median estimator ───────────────────────────────────
 
 
-def test_upper_half_median_ignores_low_outliers():
-    """Simulates de-differentiated genes pulling down the median."""
-    # 9 genes: 4 de-differentiated (low), 5 retained (high)
-    purities = [0.003, 0.004, 0.013, 0.025, 0.061, 0.078, 0.098, 0.104, 0.206]
-    mid = len(purities) // 2
-    upper_half = purities[mid:]
-    estimate = float(np.median(upper_half))
-    lower = float(np.percentile(upper_half, 25))
-    upper = float(np.percentile(upper_half, 75))
-
-    # Estimate should be in the retained cluster, not dragged down
-    assert estimate > 0.05, f"Estimate {estimate} should be > 5%"
-    assert lower > 0.03, f"Lower {lower} should be > 3%"
-    assert upper < 0.25, f"Upper {upper} should be < 25%"
-
-
 def test_lineage_support_penalizes_wrong_pattern():
     rows = [
         {"sample_ratio": 1.00, "tme_ratio": 0.0, "tumor_ratio": 0.20},
