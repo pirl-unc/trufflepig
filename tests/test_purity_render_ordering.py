@@ -7,9 +7,7 @@ override + interval-cap block inside ``_analyze_body``. When the render was
 emitted *before* that block it captured the pre-decomposition *candidate* purity
 (78%), while every other figure and all markdown showed the adopted purity (10%).
 
-This is an interim source-order contract, in the style of
-``test_battery_audit_fixes.test_decomp_purity_adoption_guard_matches_docstring``:
-the pipeline is one large function today, so the ordering is only expressible as
+The pipeline is one large function today, so this test checks the ordering as
 "the render call follows the finalization call". When the finalize/ReportView
 barrier lands (renderers take a frozen view instead of the live ``analysis``
 dict, so a mid-pipeline read is structurally impossible), replace this with the

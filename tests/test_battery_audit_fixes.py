@@ -284,58 +284,6 @@ def test_mt_quality_flag_says_low_fraction_when_n_mt_positive():
     assert "genes present but contribute minimal TPM" in flags
 
 
-# ── #35 + #36: decomp-purity adoption guard ─────────────────────────
-
-
-def test_decomp_purity_adoption_guard_matches_docstring():
-    """Pin the three conditions that must all hold for _analyze_body
-    to adopt decomp purity over classifier purity:
-
-      1. decomp_agrees: best_decomp.cancer_type == classifier's cancer_code
-      2. decomp_has_tme: template warnings don't include the
-         "No non-tumor components in template" marker
-      3. best_decomp.purity_result is truthy
-
-    The logic isn't extracted into a helper yet — this test encodes
-    the contract so a future refactor can pull out a named predicate
-    without losing behavior. The canonical failure was a CRC
-    validation sample where classifier=COAD, decomp=BRCA → decomp_agrees=False
-    → keep classifier's 36%.
-    """
-    # Simulate the three branches that should NOT adopt decomp purity:
-    classifier_code = "COAD"
-
-    # Branch 1: cancer_type mismatch → guard off, don't adopt.
-    best_cancer = "BRCA"
-    warnings = []
-    decomp_agrees = best_cancer == classifier_code
-    decomp_has_tme = not any(
-        "No non-tumor components in template" in w for w in warnings
-    )
-    assert not decomp_agrees
-    assert not (decomp_agrees and decomp_has_tme)
-
-    # Branch 2: cancer agrees but template has no TME compartments.
-    best_cancer = "COAD"
-    warnings = ["No non-tumor components in template"]
-    decomp_agrees = best_cancer == classifier_code
-    decomp_has_tme = not any(
-        "No non-tumor components in template" in w for w in warnings
-    )
-    assert decomp_agrees
-    assert not decomp_has_tme
-    assert not (decomp_agrees and decomp_has_tme)
-
-    # Branch 3: both OK → adoption is allowed.
-    best_cancer = "COAD"
-    warnings = ["Primary tissue support exceeds metastatic-site support"]
-    decomp_agrees = best_cancer == classifier_code
-    decomp_has_tme = not any(
-        "No non-tumor components in template" in w for w in warnings
-    )
-    assert decomp_agrees and decomp_has_tme
-
-
 # ── #38: proliferation panel denominator in analysis.md ─────────────
 
 
@@ -350,23 +298,3 @@ def test_proliferation_panel_size_matches_public_api():
     assert len(panel) >= 5  # protect against the old /5 regression
     # Deduplicated
     assert len(set(panel)) == len(panel)
-
-
-# ── #37: Step-0 reasoning_trace format ─────────────────────────────
-
-
-def test_reasoning_trace_rendering_format_stable():
-    """The summary-line trace clause is generated from
-    ``hvt.reasoning_trace`` via ``' → '.join(...)`` — pin the format so
-    the arrow separator (not a comma / pipe) is what downstream docs
-    describe."""
-    trace = [
-        "lymphoid-tissue-tumor-indistinguishable",
-        "aggregate-tumor-evidence[aggregate=3.72\u22651.0,CTA_strong(n=5)]",
-    ]
-    rendered = " \u2192 ".join(trace)
-    assert "\u2192" in rendered
-    assert rendered.startswith("lymphoid-tissue-tumor-indistinguishable")
-    # Single-element traces still render without a trailing arrow.
-    solo = " \u2192 ".join(trace[:1])
-    assert solo == "lymphoid-tissue-tumor-indistinguishable"
