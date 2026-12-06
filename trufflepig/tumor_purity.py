@@ -18,7 +18,7 @@ Higher stromal/immune scores → lower tumor purity.
 import logging
 from collections import Counter
 from functools import lru_cache
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Any, Optional, cast
 
 import numpy as np
 import pandas as pd
@@ -270,7 +270,7 @@ _CANCER_FAMILY_DISPLAY = {
     "SQUAMOUS": "squamous",
 }
 
-TUMOR_PURITY_PARAMETERS = {
+TUMOR_PURITY_PARAMETERS: dict[str, dict[str, Any]] = {
     "lineage": {
         "missing_support_factor": 0.35,
         "detection_fraction_threshold": 0.05,
@@ -1206,7 +1206,7 @@ def _mixture_cohort_lineage_summary(parent_code, sample_tpm):
     pick_scores = _mixture_subtype_pick_scores(paneled, sample_tpm)
     use_pick = len(pick_scores) >= 2  # need ≥2 profiled subtypes to discriminate
 
-    best = None
+    best: dict[str, Any] | None = None
     per_subtype = []
     for subtype_code in subtypes:
         panel = _lineage_genes_map().get(subtype_code, [])
@@ -3006,12 +3006,12 @@ def _score_host_tissue_details(
     ref_by_sym = ref.drop_duplicates(subset="Symbol").set_index("Symbol")
     ntpm_cols = [c for c in ref.columns if c.endswith("_nTPM")]
     expr = ref_by_sym[ntpm_cols].astype(float)
-    expr_log = np.log1p(expr.clip(lower=0.0))
+    expr_log = cast(pd.DataFrame, np.log1p(expr.clip(lower=0.0)))
     gene_mean = expr_log.mean(axis=1)
     gene_std = expr_log.std(axis=1).replace(0, np.nan)
     z_matrix = expr_log.sub(gene_mean, axis=0).div(gene_std, axis=0).fillna(0)
 
-    results = []
+    results: list[dict[str, Any]] = []
     for col in ntpm_cols:
         tissue = col.removesuffix("_nTPM")
         if tissues is not None and tissue not in tissues:
@@ -4143,7 +4143,8 @@ def rank_cancer_type_candidates(
         else:
             subtype_parent_codes = {"BRCA", "HNSC", "LUAD"}
             if any(
-                code in subtype_parent_codes for code in resolved_candidate_codes
+                code in subtype_parent_codes
+                for code in (resolved_candidate_codes or ())
             ):
                 subtype_stats = compute_subtype_signature_stats(df_gene_expr)
     sample_tpm = _build_sample_tpm_by_symbol(df_gene_expr)
@@ -4249,7 +4250,7 @@ def rank_cancer_type_candidates(
                 if "BRCA" not in candidate_codes:
                     candidate_codes.append("BRCA")
     else:
-        candidate_codes = resolved_candidate_codes
+        candidate_codes = list(resolved_candidate_codes or ())
 
     seen = set()
     ordered_codes = []
@@ -4258,7 +4259,7 @@ def rank_cancer_type_candidates(
             seen.add(code)
             ordered_codes.append(code)
 
-    rows = []
+    rows: list[dict[str, Any]] = []
     top_family_label = hard_ranked_families[0][0] if hard_ranked_families else None
     non_penalizing_families = soft_families
     for code in ordered_codes:
@@ -5657,7 +5658,7 @@ def plot_cancer_type_hypotheses(analysis, save_to_filename=None, save_dpi=300):
         fontsize=8.5,
         color="#555555",
     )
-    fig.tight_layout(rect=[0.0, 0.02, 1.0, 0.93])
+    fig.tight_layout(rect=(0.0, 0.02, 1.0, 0.93))
     if save_to_filename:
         fig.savefig(save_to_filename, dpi=save_dpi, bbox_inches="tight")
     return fig

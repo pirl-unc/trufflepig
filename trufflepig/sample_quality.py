@@ -333,7 +333,11 @@ def assess_sample_quality(df_gene_expr, tissue_scores=None, library_prep=None):
 
     if baseline_mt is not None and baseline_mt > 0.01:
         mt_fold = mt_fraction / baseline_mt
-        rp_fold = rp_fraction / baseline_rp if baseline_rp > 0.01 else 1.0
+        rp_fold = (
+            rp_fraction / baseline_rp
+            if baseline_rp is not None and baseline_rp > 0.01
+            else 1.0
+        )
     else:
         mt_fold = None
         rp_fold = None

@@ -7,11 +7,12 @@ RNA follow-up leads remain distinct from the therapy shortlist.
 from __future__ import annotations
 
 import math
+from typing import Any
 
 from .report_language import purity_source_label, report_literal
 
 
-def finding(label, text, *figures):
+def finding(label, text, *figures) -> dict[str, Any]:
     return {
         "kind": "bullet",
         "text": f"**{label}:** {text}",
@@ -45,7 +46,9 @@ def sample_takeaways(analysis, ranges_df, report_view, disease_state=""):
             + ("**low confidence, provisional**" if confidence == "low" else f"{confidence} confidence, RNA-inferred")
             + ". Confirm the RNA-inferred label with pathology."
         )
-    blocks = [{"kind": "paragraph", "text": f"**Cancer call:** {identity}"}]
+    blocks: list[dict[str, Any]] = [
+        {"kind": "paragraph", "text": f"**Cancer call:** {identity}"}
+    ]
     decision = CancerTypeDecision.from_analysis(analysis, code)
     lineage = analysis.get("lineage_panel_evidence") or {}
     special_basis = any(analysis.get(key) for key in (

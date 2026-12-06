@@ -100,8 +100,8 @@ def validate_tpm_sample_sums(
     return pd.DataFrame(
         {
             "sample": sums.index.astype(str),
-            "total_tpm": sums.values,
-            "fraction_of_expected": sums.values / expected_total,
+            "total_tpm": sums.to_numpy(dtype=float),
+            "fraction_of_expected": sums.to_numpy(dtype=float) / expected_total,
         }
     )
 
@@ -189,12 +189,14 @@ def clean_tpm_matrix(tpm_frame: pd.DataFrame) -> pd.DataFrame:
     sample_cols = _sample_columns(out)
     if not sample_cols:
         return out
-    out, _record = normalize_expression(
+    cleaned, _record = normalize_expression(
         out,
         label_col="symbol",
         id_col="Ensembl_Gene_ID" if "Ensembl_Gene_ID" in out.columns else None,
         value_cols=sample_cols,
     )
+    if cleaned is not None:
+        out = cleaned
     assert_clean_tpm(
         out,
         value_cols=sample_cols,

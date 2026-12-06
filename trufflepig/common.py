@@ -13,7 +13,7 @@
 from contextlib import contextmanager
 from functools import lru_cache
 import pandas as pd
-from typing import Iterator, Optional
+from typing import Generator, Optional
 import weakref
 
 
@@ -63,7 +63,7 @@ def find_column(
 
 
 @contextmanager
-def without_dataframe_attrs(df: pd.DataFrame) -> Iterator[pd.DataFrame]:
+def without_dataframe_attrs(df: pd.DataFrame) -> Generator[pd.DataFrame, None, None]:
     """Temporarily clear ``DataFrame.attrs`` during pandas-heavy helpers.
 
     Pandas deep-copies ``attrs`` in many column/subset/finalize paths.

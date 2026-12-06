@@ -10,7 +10,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import importlib
+from typing import Any, cast
+
 import numpy as np
+import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
 
@@ -506,7 +510,7 @@ def _compute_cancer_type_signature_stats(
         sig.values(),
     )
 
-    stats = []
+    stats: list[dict[str, Any]] = []
     if candidate_codes is None:
         codes_to_score = sorted(sig.keys())
     else:
@@ -678,8 +682,8 @@ def _select_embedding_genes_bottleneck(n_genes_per_type=5):
     )
 
     # Log-transform
-    log_cancer = np.log2(cancer_expr + 1)
-    log_tme = np.log2(tme_expr + 1)
+    log_cancer = cast(pd.DataFrame, np.log2(cancer_expr + 1))
+    log_tme = cast(pd.DataFrame, np.log2(tme_expr + 1))
 
     # z_tme: z-score of cancer expr against TME tissue distribution
     tme_mean = log_tme.mean(axis=1)
@@ -694,7 +698,6 @@ def _select_embedding_genes_bottleneck(n_genes_per_type=5):
     # Bottleneck score: min of the two positive z-scores
     z_tme_pos = z_tme.clip(lower=0)
     z_other_pos = z_other.clip(lower=0)
-    import pandas as pd
 
     bottleneck = pd.DataFrame(
         np.minimum(z_tme_pos.values, z_other_pos.values),
@@ -707,7 +710,7 @@ def _select_embedding_genes_bottleneck(n_genes_per_type=5):
     per_type = {}
     for col in cohort_cols:
         code = col.removesuffix("_TPM")
-        mask = (cancer_expr[col] > 0.5) & (~is_rearranged.values)
+        mask = (cancer_expr[col] > 0.5) & (~is_rearranged.to_numpy(dtype=bool))
         valid = bottleneck[col][mask]
         top = valid.nlargest(n_genes_per_type)
         syms = list(ref_dedup.loc[top.index, "Symbol"].values)
@@ -806,12 +809,12 @@ def _select_pan_reference_genes(n_genes_per_type=6, n_genes_per_normal=None):
     ref_dedup = ref.drop_duplicates(subset="Symbol").copy()
     reference_cols = cohort_cols + ntpm_cols
     expr = ref_dedup[reference_cols].astype(float)
-    log_expr = np.log2(expr + 1.0)
+    log_expr = cast(pd.DataFrame, np.log2(expr + 1.0))
 
     is_rearranged = ref_dedup["Symbol"].apply(
         lambda s: any(str(s).startswith(p) for p in _IG_TR_PREFIXES)
     )
-    base_mask = (~is_rearranged.values) & (expr.max(axis=1) > 0.2)
+    base_mask = (~is_rearranged.to_numpy(dtype=bool)) & (expr.max(axis=1) > 0.2)
 
     selected_idx = []
     per_type = {}
@@ -985,7 +988,7 @@ def _select_tme_low_genes(n_genes_per_type=3, sn_tme_threshold=10):
     z_mat = cancer_expr.sub(g_mean, axis=0).div(g_std_raw, axis=0).fillna(0)
     best_z = z_mat.max(axis=1)
 
-    base_mask = (~is_rearranged.values) & (cancer_expr.max(axis=1) > 1) & (best_z > 1)
+    base_mask = (~is_rearranged.to_numpy(dtype=bool)) & (cancer_expr.max(axis=1) > 1) & (best_z > 1)
 
     # Tiered selection: strict S/N first, then relax for underrepresented types
     selected_idx = []
@@ -1137,7 +1140,7 @@ def _select_embedding_genes(n_genes_per_type=3):
     is_rearranged = ref_dedup["Symbol"].apply(
         lambda s: any(s.startswith(p) for p in _IG_TR_PREFIXES)
     )
-    excluded = is_immune | is_rearranged.values
+    excluded = is_immune | is_rearranged.to_numpy(dtype=bool)
 
     # --- Z-scores and S/N ---
     g_mean = cancer_expr.mean(axis=1)
@@ -1198,11 +1201,11 @@ def _select_embedding_genes(n_genes_per_type=3):
         cta_rows = ref_dedup[ref_dedup["Symbol"] == cta]
         if len(cta_rows) == 0:
             continue
-        cta_row = cta_rows.iloc[0]
-        cta_expr = cancer_expr.loc[cta_row.name]
+        cta_idx = cta_rows.index[0]
+        cta_expr = cancer_expr.loc[cta_idx]
         if cta_expr.max() < 1.0:
             continue  # median < 1 TPM in best type
-        selected_idx.append(cta_row.name)
+        selected_idx.append(cta_idx)
         cta_added.append(cta)
 
     selected_idx = list(dict.fromkeys(selected_idx))
@@ -1792,8 +1795,8 @@ def _cancer_type_feature_matrix(
 
     sample_vals = np.array(
         [
-            sample_by_id.get(row["Ensembl_Gene_ID"], 0.0)
-            for _, row in ref_norm.iterrows()
+            sample_by_id.get(gid, 0.0)
+            for gid in ref_norm["Ensembl_Gene_ID"]
         ]
     )
     ref_vals = ref_norm[cohort_cols].astype(float).values  # (genes, cancers)
@@ -2637,7 +2640,7 @@ def plot_cohort_heatmap(
     ref_dedup = ref.drop_duplicates(subset="Symbol").set_index("Symbol")
     present = [s for s in gene_symbols if s in ref_dedup.index]
     matrix = ref_dedup.loc[present, cohort_cols].astype(float)
-    matrix = np.log2(matrix + 1)
+    matrix = cast(pd.DataFrame, np.log2(matrix + 1))
 
     if zscore:
         row_mean = matrix.mean(axis=1)
@@ -2677,6 +2680,37 @@ def plot_cohort_heatmap(
     return fig, ax
 
 
+def _disjoint_top_enriched_symbols(
+    n_genes: int,
+    *,
+    min_fold: float = 3.0,
+) -> dict[str, list[str]]:
+    """Assign each enriched gene symbol to the single cohort with highest fold."""
+    from trufflepig.reference import top_enriched_per_cancer_type
+
+    per_code = top_enriched_per_cancer_type(top_n=n_genes, min_fold=min_fold)
+    best_by_symbol: dict[str, tuple[float, str]] = {}
+    for code, df in per_code.items():
+        if df.empty or "Symbol" not in df.columns:
+            continue
+        folds = df["fold_over_others"] if "fold_over_others" in df.columns else [0.0] * len(df)
+        for sym, fold in zip(df["Symbol"].astype(str), folds):
+            fold_val = float(fold)
+            prev = best_by_symbol.get(sym)
+            if prev is None or fold_val > prev[0]:
+                best_by_symbol[sym] = (fold_val, code)
+    disjoint: dict[str, list[str]] = {code: [] for code in per_code}
+    for code, df in per_code.items():
+        if df.empty or "Symbol" not in df.columns:
+            continue
+        for sym in df["Symbol"].astype(str):
+            if best_by_symbol.get(sym, (0.0, ""))[1] == code:
+                disjoint[code].append(sym)
+                if len(disjoint[code]) >= n_genes:
+                    break
+    return disjoint
+
+
 def plot_cohort_disjoint_counts(
     n_genes=30,
     save_to_filename=None,
@@ -2685,8 +2719,7 @@ def plot_cohort_disjoint_counts(
 ):
     """Bar chart of disjoint signature gene counts per cancer type (no sample)."""
     import numpy as np
-    from trufflepig.reference import top_enriched_per_cancer_type
-    sig = top_enriched_per_cancer_type(n=n_genes, disjoint=True, min_fold=2.0)
+    sig = _disjoint_top_enriched_symbols(n_genes=n_genes, min_fold=2.0)
     stats = [(code, len(genes)) for code, genes in sig.items()]
     stats.sort(key=lambda x: -x[1])
 
@@ -2722,8 +2755,8 @@ def plot_cohort_pca(
 ):
     """PCA of 33 TCGA cancer type centroids (no sample)."""
     import numpy as np
-    from trufflepig.reference import top_enriched_per_cancer_type, pan_cancer_expression
-    sig = top_enriched_per_cancer_type(n=n_genes, disjoint=True)
+    from trufflepig.reference import pan_cancer_expression
+    sig = _disjoint_top_enriched_symbols(n_genes=n_genes)
     all_symbols = set()
     for genes in sig.values():
         all_symbols.update(genes)
@@ -2813,7 +2846,7 @@ def plot_cohort_therapy_targets(
     ref_dedup = ref.drop_duplicates(subset="Symbol").set_index("Symbol")
     present = [s for s in target_symbols if s in ref_dedup.index]
     matrix = ref_dedup.loc[present, cohort_cols].astype(float)
-    matrix = np.log2(matrix + 1)
+    matrix = cast(pd.DataFrame, np.log2(matrix + 1))
 
     if zscore:
         row_mean = matrix.mean(axis=1)
@@ -2893,7 +2926,7 @@ def _plot_geneset_by_cancer_heatmap(
     matrix = matrix.loc[sort_order]
     present = list(sort_order)
 
-    matrix = np.log2(matrix + 1)
+    matrix = cast(pd.DataFrame, np.log2(matrix + 1))
 
     if zscore:
         row_mean = matrix.mean(axis=1)
@@ -2983,7 +3016,7 @@ def plot_cohort_ctas(
     matrix = matrix.loc[matrix.mean(axis=1).sort_values(ascending=False).index]
     present = list(matrix.index)
 
-    matrix = np.log2(matrix + 1)
+    matrix = cast(pd.DataFrame, np.log2(matrix + 1))
 
     if zscore:
         row_mean = matrix.mean(axis=1)
@@ -3301,7 +3334,7 @@ def plot_cancer_type_neighborhood(
         fontsize=8.5,
         color="#555555",
     )
-    fig.tight_layout(rect=[0.0, 0.03, 1.0, 0.93])
+    fig.tight_layout(rect=(0.0, 0.03, 1.0, 0.93))
     if save_to_filename:
         fig.savefig(save_to_filename, dpi=save_dpi, bbox_inches="tight")
         print(f"Saved {save_to_filename}")
@@ -3317,7 +3350,7 @@ def plot_cancer_type_umap(
     figsize=(12, 10),
 ):
     """UMAP embedding of the sample with TCGA cancer type centroids."""
-    from umap import UMAP
+    UMAP = importlib.import_module("umap").UMAP
 
     X, labels = _cancer_type_feature_matrix(
         df_gene_expr, n_genes=n_genes, method=method

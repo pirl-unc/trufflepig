@@ -496,7 +496,7 @@ def treatment_history_summary_lines(analysis) -> list[str]:
 
 
 def treatment_history_supplement_rows(
-    analysis: object, *, cancer_code: str, existing_rows: object = None
+    analysis: object, *, cancer_code: str, existing_rows: Any = None
 ) -> list[dict[str, Any]]:
     """Create report rows when patient evidence is outside the disease panel."""
     if existing_rows is None:
@@ -599,7 +599,9 @@ def add_population_therapy_evidence(targets_df, *, cancer_code: str, subtype: st
     for record in evidence.to_dict("records"):
         key = agent_identity(record.get("agent"))
         if key:
-            by_agent.setdefault(key, []).append(record)
+            by_agent.setdefault(key, []).append(
+                {str(k): v for k, v in record.items()}
+            )
 
     frame = targets_df.copy()
     joined_columns = {

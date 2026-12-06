@@ -86,10 +86,19 @@ test = [
     "pytest-cov",
     "pytest-xdist",
     "ruff>=0.12,<1",
+    "ty>=1.1,<2",
+    "pandas-stubs",
     "httpx",
     "fastapi>=0.100",
     "python-multipart>=0.0.6",
     "markdown>=3.4",
+]
+
+[dependency-groups]
+lint = [
+    "ruff>=0.12,<1",
+    "ty>=1.1,<2",
+    "pandas-stubs",
 ]
 
 [project.scripts]
@@ -109,6 +118,16 @@ target-version = "py311"
 # several modules also intentionally defer imports until after runtime setup.
 select = ["E", "F", "W"]
 ignore = ["E402", "E501"]
+
+[tool.ty.environment]
+python-version = "3.11"
+
+[tool.ty.src]
+include = ["trufflepig"]
+
+[tool.ty.rules]
+unused-ignore-comment = "error"
+unused-type-ignore-comment = "error"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

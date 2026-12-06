@@ -25,6 +25,8 @@ All three are generalised: a cancer-type-aware panel function selects
 the right genes for any TCGA code.
 """
 
+from typing import Any
+
 import numpy as np
 import matplotlib
 
@@ -418,7 +420,7 @@ def plot_actionable_targets(
         return None
 
     # Build data
-    rows = []
+    rows: list[dict[str, Any]] = []
     for sym in genes:
         ctx = ref_ctx[sym]
         range_row = ranges_by_symbol.get(sym)
@@ -632,7 +634,7 @@ def plot_tumor_attribution(
         return None
 
     purity = max(purity_estimate, 0.01)
-    rows = []
+    rows: list[dict[str, Any]] = []
     for sym in genes:
         obs = sample_tpm.get(sym, 0.0)
         tme = tme_ref.get(sym, 0.0)
@@ -758,7 +760,7 @@ def plot_curated_target_evidence(
         "phase_1": 3,
         "preclinical": 4,
     }
-    best_by_symbol = {}
+    best_by_symbol: dict[str, dict[str, Any]] = {}
     for _, trow in target_panel.iterrows():
         sym = str(trow.get("symbol") or "").strip()
         if not sym or sym.lower() == "nan" or sym not in sym_to_expr:
@@ -820,7 +822,7 @@ def plot_curated_target_evidence(
             return "preclin"
         return phase.replace("_", " ") or "curated"
 
-    rows = []
+    rows: list[dict[str, Any]] = []
     for sym, payload in best_by_symbol.items():
         trow = payload["target"]
         expr = payload["expr"]
@@ -1001,7 +1003,7 @@ def plot_curated_target_evidence(
         fontsize=8.5,
         color="#555555",
     )
-    fig.tight_layout(rect=[0.0, 0.08, 1.0, 0.91])
+    fig.tight_layout(rect=(0.0, 0.08, 1.0, 0.91))
 
     if save_to_filename:
         fig.savefig(save_to_filename, dpi=save_dpi, bbox_inches="tight")
@@ -1030,7 +1032,7 @@ def _priority_target_rows(
     except Exception:
         cancer_code = str(cancer_type)
 
-    curated_by_symbol = {}
+    curated_by_symbol: dict[str, dict[str, Any]] = {}
     history_excluded_symbols = set()
     if (
         target_panel is not None
@@ -1283,7 +1285,7 @@ def _priority_target_rows(
             labels.append(f"toxicity={toxicity.replace('_', ' ')}")
         return min(2.0, score), "; ".join(labels)
 
-    rows = []
+    rows: list[dict[str, Any]] = []
     for _, row in ranges_df.iterrows():
         sym = str(row.get("symbol") or "").strip()
         if not sym or sym.lower() == "nan":
@@ -1516,7 +1518,7 @@ def plot_priority_targets(
     ax.spines["right"].set_visible(False)
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.10),
               fontsize=10, frameon=False, ncol=2)
-    fig.tight_layout(rect=[0, 0.15, 1, 1])
+    fig.tight_layout(rect=(0, 0.15, 1, 1))
     if save_to_filename:
         from .report_figures import save_report_figure
         save_report_figure(fig, save_to_filename, dpi=save_dpi)
@@ -1614,7 +1616,7 @@ def plot_priority_target_context(
     for axis in (fraction_ax, normal_ax):
         axis.set_yticks([])
     normal_ax.spines["bottom"].set_visible(False)
-    fig.tight_layout(rect=[0, 0.13, 1, 1], w_pad=2.0)
+    fig.tight_layout(rect=(0, 0.13, 1, 1), w_pad=2.0)
     if save_to_filename:
         save_report_figure(fig, save_to_filename, dpi=save_dpi)
     return fig
@@ -1648,7 +1650,7 @@ def plot_cta_deep_dive(
 
     cta_symbols = [g for g in cta_symbols if g in ref_ctx]
 
-    rows = []
+    rows: list[dict[str, Any]] = []
     for sym in cta_symbols:
         ctx = ref_ctx[sym]
         obs = sample_tpm.get(sym, 0.0)

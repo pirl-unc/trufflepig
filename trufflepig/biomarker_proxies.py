@@ -134,13 +134,14 @@ def _reference_panel(
     reference = reference[
         reference["_symbol"].astype(bool) & reference["_expression"].notna()
     ]
-    medians = (
+    medians_raw = (
         reference.groupby("_symbol", sort=False)["_expression"]
         .median()
         .clip(lower=0.0)
         .astype(float)
         .to_dict()
     )
+    medians = {str(k): float(v) for k, v in medians_raw.items()}
     component_codes = tuple(
         sorted(
             {

@@ -116,7 +116,7 @@ def therapeutic_agents() -> pd.DataFrame:
 def registered_agents() -> tuple[TherapeuticAgent, ...]:
     """Registry records, including names without target-expression annotations."""
     records = []
-    for _, row in therapeutic_agents().iterrows():
+    for row in therapeutic_agents().to_dict(orient="records"):
         gene = _clean(row.get("target_gene"))
         agent = TherapeuticAgent(
             agent=_clean(row.get("agent")),
@@ -357,7 +357,10 @@ def therapy_protein_change_requirements() -> pd.DataFrame:
     df["target_gene"] = df["target_gene"].str.upper()
     df["cancer_code"] = df["cancer_code"].str.upper()
     for row in df.itertuples(index=False):
-        tokens = [token.strip() for token in row.required_protein_changes.split(";")]
+        tokens = [
+            token.strip()
+            for token in str(row.required_protein_changes).split(";")
+        ]
         if not row.agent or not row.target_gene or not all(
             token and normalize_protein_substitution(token) == token for token in tokens
         ):
@@ -447,7 +450,7 @@ def therapeutic_targets() -> pd.DataFrame:
 @lru_cache(maxsize=1)
 def _targets_by_gene() -> dict[str, TherapeuticTarget]:
     out: dict[str, TherapeuticTarget] = {}
-    for _, row in therapeutic_targets().iterrows():
+    for row in therapeutic_targets().to_dict(orient="records"):
         gene = _clean(row.get("target_gene"))
         if not gene:
             continue

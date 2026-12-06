@@ -8,6 +8,8 @@ including an "origin normal epithelium" column that steals retained lineage
 signal away from tumor cells in mixed samples.
 """
 
+from typing import Any
+
 from ..tumor_purity import CANCER_TO_TISSUE
 
 # ── Hierarchical tissue categories ──────────────────────────────────────
@@ -99,7 +101,7 @@ COMPONENT_TO_CATEGORY = {
 #
 # That's it — the engine's detection + template-expansion path
 # discovers the new entry automatically.
-OPTIONAL_COMPARTMENT_GATES = {
+OPTIONAL_COMPARTMENT_GATES: dict[str, dict[str, Any]] = {
     "adipocyte": {
         "markers": ["ADIPOQ", "FABP4", "PLIN1", "LEP", "CIDEA", "CIDEC"],
         "min_tpm_sum": 50.0,

@@ -230,7 +230,9 @@ def _cohort_medians_by_gene_id(
     ].median()
     return {
         (str(cancer_code), str(gene_id)): float(expression)
-        for (cancer_code, gene_id), expression in grouped.items()
+        for (cancer_code, gene_id), expression in zip(
+            grouped.index.tolist(), grouped.to_numpy(dtype=float)
+        )
     }
 
 

@@ -145,12 +145,12 @@ def normalize_to_reference_space(
 
     out, _ = normalize_expression(
         df,
-        label_col=label_col,
+        label_col=label_col or "Symbol",
         id_col=id_col,
         value_cols=cols,
         censored_fill="fixed_fraction",
     )
-    return out
+    return out if out is not None else df
 
 
 def assert_clean_tpm(
@@ -208,6 +208,7 @@ def assert_clean_tpm(
         if label_col and label_col in df.columns
         else pd.Series([""] * int(mask.sum()), index=df.index[mask])
     )
+    labels_map = labels.to_dict()
     row_totals = values.abs().sum(axis=1).sort_values(ascending=False)
 
     if technical_fraction is not None:
@@ -229,7 +230,7 @@ def assert_clean_tpm(
             return
         top = []
         for idx, total in row_totals.head(5).items():
-            label = labels.loc[idx] if idx in labels.index else str(idx)
+            label = labels_map.get(idx, str(idx))
             top.append(f"{label or idx}={float(total):.3g}")
         bad_cols = ", ".join(f"{col}={val:.1%}" for col, val in bad.head(8).items())
         raise ValueError(
@@ -242,7 +243,7 @@ def assert_clean_tpm(
         return
     top = []
     for idx, total in row_totals.head(5).items():
-        label = labels.loc[idx] if idx in labels.index else str(idx)
+        label = labels_map.get(idx, str(idx))
         top.append(f"{label or idx}={float(total):.3g}")
     bad_cols = ", ".join(f"{col}={float(val):.3g}" for col, val in bad.head(8).items())
     raise ValueError(

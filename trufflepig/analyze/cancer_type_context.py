@@ -263,7 +263,7 @@ def _direct_expression_reference_records() -> dict[str, tuple[ExpressionReferenc
                 else:
                     values = set()
                 subtype_values = (
-                    group.get("subtype").fillna("").astype(str).map(_clean)
+                    group["subtype"].fillna("").astype(str).map(_clean)
                     if "subtype" in group.columns
                     else []
                 )

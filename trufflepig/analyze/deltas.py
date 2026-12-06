@@ -371,12 +371,12 @@ def _direction_from_signed(value: float | None, threshold: float = 0.1) -> str:
     return "unchanged"
 
 
-def _is_finite(x: object) -> bool:
+def _is_finite(x: Any) -> bool:
     """True only for a finite numeric value — rejects NaN, +inf, -inf."""
     import math
 
     try:
-        return math.isfinite(float(x))  # type: ignore[arg-type]
+        return math.isfinite(float(x))
     except (TypeError, ValueError):
         return False
 
@@ -528,17 +528,18 @@ def compute_pairwise_deltas(before, after) -> LongitudinalDeltaSet:
         if b is None and a is None:
             continue
         if b is None:
-            deltas.append(
-                LongitudinalDelta(
-                    kind="response_axis",
-                    before_sample=before.sample_id,
-                    after_sample=after.sample_id,
-                    direction="new",
-                    before=None,
-                    after=asdict(a),
-                    note=f"Axis {axis} only emerged in {after.sample_id}.",
+            if a is not None:
+                deltas.append(
+                    LongitudinalDelta(
+                        kind="response_axis",
+                        before_sample=before.sample_id,
+                        after_sample=after.sample_id,
+                        direction="new",
+                        before=None,
+                        after=asdict(a),
+                        note=f"Axis {axis} only emerged in {after.sample_id}.",
+                    )
                 )
-            )
             continue
         if a is None:
             deltas.append(

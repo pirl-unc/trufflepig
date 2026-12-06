@@ -401,7 +401,7 @@ def _attach_entity_descendant_ranker_support(
         key=lambda row: (
             _raw_signature_support(row),
             row.broad_rna_support,
-            -row.broad_rna_rank,
+            -(row.broad_rna_rank if row.broad_rna_rank is not None else 10**9),
         ),
     )
     best_signature = _raw_signature_support(best)

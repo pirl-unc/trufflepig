@@ -86,7 +86,7 @@ def _is_excluded_auto_marker(symbol: str) -> bool:
     return is_extended_housekeeping_symbol(symbol, scope="markers")
 
 
-DECOMPOSITION_PARAMETERS = {
+DECOMPOSITION_PARAMETERS: dict[str, dict[str, Any]] = {
     # ── Sample mode routing ──────────────────────────────────────────────
     # Controls which template set is evaluated.
     "sample_mode": {

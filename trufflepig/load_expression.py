@@ -12,6 +12,7 @@
 
 import warnings
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 from tqdm import tqdm
@@ -341,7 +342,7 @@ def _expression_scale_qc(df) -> dict:
             "warnings": [],
         }
     tpm = pd.to_numeric(df["TPM"], errors="coerce").fillna(0.0)
-    qc = {
+    qc: dict[str, Any] = {
         "sum_tpm": float(tpm.sum()),
         "max_tpm": float(tpm.max()) if len(tpm) else 0.0,
         "genes_above_10_tpm": int((tpm > 10.0).sum()),
@@ -648,7 +649,7 @@ def apply_expression_qc_rescue(
         value_cols=["TPM"],
         remove_groups=TECHNICAL_RNA_QC_GROUPS,
     )
-    if not normalization_record.get("applied"):
+    if not normalization_record.get("applied") or out is None:
         record["reason"] = normalization_record.get("reason") or record["reason"]
         return df, record
     out = out.copy()
@@ -1452,7 +1453,9 @@ def load_expression_data(
     if "ensembl_gene_id" not in set(df.columns):
         if verbose:
             print("[load] Resolving Ensembl gene IDs from gene symbols")
-        gene_ids, canonical_gene_names = find_canonical_gene_ids_and_names(df.gene)
+        gene_ids, canonical_gene_names = find_canonical_gene_ids_and_names(
+            df["gene"].astype(str).tolist()
+        )
         if not gene_ids:
             raise ValueError(
                 f"Unable to find Ensembl gene IDs for any of the genes in {input_path}"

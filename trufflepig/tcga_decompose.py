@@ -43,6 +43,7 @@ import sys
 import time
 from collections import defaultdict
 from pathlib import Path
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -204,7 +205,7 @@ def clean_tcga_tpm_matrix(tpm_frame: pd.DataFrame) -> pd.DataFrame:
         for col in tpm_frame.columns:
             dtype = tpm_frame[col].dtype
             if pd.api.types.is_float_dtype(dtype):
-                tpm_frame[col] = cleaned[col].astype(dtype, copy=False)
+                tpm_frame[col] = cleaned[col].astype(cast(Any, dtype))
             else:
                 tpm_frame[col] = cleaned[col]
     return tpm_frame
@@ -235,12 +236,13 @@ def sample_frame(
     )
     if already_clean:
         return df
-    out, _record = normalize_expression(
+    cleaned, _record = normalize_expression(
         df,
         label_col="gene_name",
         id_col="gene_id",
         value_cols=["TPM"],
     )
+    out = cleaned if cleaned is not None else df
     assert_clean_tpm(
         out,
         value_cols=["TPM"],
@@ -281,7 +283,7 @@ def _observed_as_tumor(
         ["Ensembl_Gene_ID", "symbol"],
         as_index=False,
         sort=False,
-    )["tumor_tpm"].sum()
+    ).agg({"tumor_tpm": "sum"})
 
 
 def known_cancer_candidate_row(df_gene_expr: pd.DataFrame, cancer_code: str) -> dict:
@@ -434,7 +436,7 @@ def aggregate_per_type(
         group_cols = ["cancer_code", "subtype"] + gene_cols
 
     grouped = df.groupby(group_cols, sort=False)["tumor_tpm"]
-    quantiles = grouped.quantile([0.25, 0.5, 0.75]).unstack(level=-1)
+    quantiles = grouped.quantile(np.array([0.25, 0.5, 0.75])).unstack(level=-1)
     summary = quantiles.rename(
         columns={
             0.25: "tumor_tpm_q1",

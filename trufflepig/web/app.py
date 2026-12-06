@@ -23,15 +23,26 @@ from __future__ import annotations
 
 import dataclasses
 import html
+import importlib
 import json
 import os
 import re
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
-from fastapi.staticfiles import StaticFiles
+_fastapi = importlib.import_module("fastapi")
+_fastapi_responses = importlib.import_module("fastapi.responses")
+_fastapi_staticfiles = importlib.import_module("fastapi.staticfiles")
+FastAPI = _fastapi.FastAPI
+File = _fastapi.File
+Form = _fastapi.Form
+HTTPException = _fastapi.HTTPException
+UploadFile = _fastapi.UploadFile
+FileResponse = _fastapi_responses.FileResponse
+HTMLResponse = _fastapi_responses.HTMLResponse
+JSONResponse = _fastapi_responses.JSONResponse
+StreamingResponse = _fastapi_responses.StreamingResponse
+StaticFiles = _fastapi_staticfiles.StaticFiles
 
 from .runs import (
     RUN_KIND_ANALYZE,
@@ -138,7 +149,7 @@ def _markdown_to_html(text: str) -> str:
     neutralize ``[click](javascript:...)`` / ``<javascript:...>``
     autolinks by replacing any non-allowlisted ``href=`` value.
     """
-    import markdown as _md
+    _md = importlib.import_module("markdown")
 
     md = _md.Markdown(extensions=["tables", "fenced_code", "toc"])
     md.preprocessors.register(_HtmlStripPreprocessor(md), "_trufflepig_strip_html", 30)

@@ -10,6 +10,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from typing import Any
+
 import seaborn as sns
 import matplotlib.pyplot as plt
 
@@ -272,7 +274,7 @@ def _draw_scatter_panel(
                 )
             )
         if adjust_args is not None:
-            panel_adjust_args = {
+            panel_adjust_args: dict[str, Any] = {
                 **adjust_args,
                 # Default adjust_args target the full heat-strip plot;
                 # per-panel scatters want more aggressive separation

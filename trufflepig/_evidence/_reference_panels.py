@@ -631,10 +631,16 @@ def _reference_medians(reference_code: str) -> dict[str, float]:
             .median()
             .reset_index(drop=True)
         )
+    symbols = df["symbol"] if "symbol" in df.columns else []
+    medians = (
+        df["tumor_tpm_median"]
+        if "tumor_tpm_median" in df.columns
+        else [None] * len(df)
+    )
     return {
-        str(row["symbol"]): _safe_float(row.get("tumor_tpm_median"))
-        for _, row in df.iterrows()
-        if _clean(row.get("symbol"))
+        str(sym): _safe_float(med)
+        for sym, med in zip(symbols, medians)
+        if _clean(sym)
     }
 
 

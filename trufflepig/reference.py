@@ -10,6 +10,7 @@ keeps symbol-level deconvolved references behind explicit accessors.
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -451,20 +452,13 @@ def _load_pan_cancer_from_pirlygenes(
     genes_tuple,
     remove_noncoding: bool,
 ) -> pd.DataFrame:
-    # Trufflepig pins pirlygenes>=6.0.1,<7 (see pyproject.toml), which provides
+    # Trufflepig pins pirlygenes>=6.4.0,<7 (see pyproject.toml), which provides
     # the entity-first ``normalize=["tpm", "tpm_clean"]`` preset and clean
     # TPM columns by default. Earlier pirlygenes APIs are not supported.
-    if remove_noncoding:
-        return _pirlygenes.pan_cancer_expression(
-            genes=genes_tuple,
-            normalize=["tpm", "tpm_clean"],
-            technical_rna_normalize=True,
-            remove_noncoding=True,
-            renormalize_to_million=True,
-        )
     return _pirlygenes.pan_cancer_expression(
         genes=genes_tuple,
         normalize=["tpm", "tpm_clean"],
+        drop_technical_rna=bool(remove_noncoding),
     )
 
 
@@ -917,7 +911,7 @@ def _bounded_raw_reference_expression(
         _RAW_REFERENCE_SUMMARY_DATASET,
         auto_fetch=True,
     )
-    pairs_by_path: dict[object, set[tuple[str, str]]] = {}
+    pairs_by_path: dict[Path, set[tuple[str, str]]] = {}
     for row in available.itertuples(index=False):
         code = str(row.cancer_code)
         source = str(row.source_cohort)

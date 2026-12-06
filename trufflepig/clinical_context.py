@@ -254,7 +254,12 @@ class ClinicalAssay:
         if any(not isinstance(locus, str) or locus not in {"A", "B", "C"} for locus in self.complete_loci):
             raise ValueError("Complete HLA loci must be A, B or C")
         object.__setattr__(self, "complete_loci", tuple(sorted(set(self.complete_loci))))
-        if set(self.complete_loci) - {hla_allele(allele).gene_name for allele in self.alleles}:
+        reported_loci = {
+            parsed.gene_name
+            for allele in self.alleles
+            if (parsed := hla_allele(allele)) is not None
+        }
+        if set(self.complete_loci) - reported_loci:
             raise ValueError("A complete HLA locus must include its reported alleles")
         if not self.id:
             payload = {k: v for k, v in self.public_dict().items() if k != "id"}
@@ -628,9 +633,17 @@ def evaluate_clinical_hla(
         complete = set(record.get('complete_loci', ()))
         needed = set()
         if compatibility.status == 'mismatched':
-            needed.update(hla_allele(a).gene_name for a in initial.required)
+            needed.update(
+                parsed.gene_name
+                for a in initial.required
+                if (parsed := hla_allele(a)) is not None
+            )
         if compatibility.status != 'excluded':
-            needed.update(hla_allele(a).gene_name for a in initial.excluded)
+            needed.update(
+                parsed.gene_name
+                for a in initial.excluded
+                if (parsed := hla_allele(a)) is not None
+            )
         missing = sorted(needed - complete)
         if missing:
             record['limitations'].append('complete typing is not established for HLA locus ' + ', '.join(missing))

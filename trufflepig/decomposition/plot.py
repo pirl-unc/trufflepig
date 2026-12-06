@@ -617,7 +617,7 @@ def plot_decomposition_summary(
     if call_summary and call_summary.get("site_indeterminate"):
         title = f"Broad-compartment decomposition — {call_summary.get('label_display', best.cancer_type)} (site indeterminate)"
     fig.suptitle(title, fontsize=15, fontweight="bold", y=0.98)
-    fig.tight_layout(rect=[0, 0, 1, 0.96])
+    fig.tight_layout(rect=(0, 0, 1, 0.96))
 
     if save_to_filename:
         fig.savefig(save_to_filename, dpi=save_dpi, bbox_inches="tight")

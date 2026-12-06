@@ -14,6 +14,8 @@ the chatter as part of its normal run output.
 
 from __future__ import annotations
 
+from typing import Any
+
 import pandas as pd
 
 from pirlygenes.expression.aggregate import (
@@ -37,8 +39,8 @@ def aggregate_gene_expression(
     (``verbose=True, progress=True``) so existing call-sites keep their
     output.
     """
-    kwargs = {
-        "tpm_column_candidates": tpm_column_candidates,
+    kwargs: dict[str, Any] = {
+        "tpm_column_candidates": list(tpm_column_candidates),
         "verbose": verbose,
         "progress": progress,
     }

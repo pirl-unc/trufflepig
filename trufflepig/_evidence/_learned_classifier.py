@@ -603,7 +603,7 @@ def _learned_entity_prediction_codes(
     order: list[str] = []
     support_by_code: dict[str, float] = {}
 
-    def add_leader(code: str, support: float) -> None:
+    def add_leader(code: str | None, support: float | None) -> None:
         code = _clean(code)
         if not code:
             return
@@ -649,7 +649,7 @@ def _learned_entity_prediction_codes(
     return [(code, support_by_code[code]) for code in order]
 
 
-def _learned_prediction_entity_code(code: str) -> str:
+def _learned_prediction_entity_code(code: str | None) -> str:
     """Normalize a learned leaf to the entity adjudicated by consensus.
 
     Molecular/status and expression-subtype predictions are evidence for their

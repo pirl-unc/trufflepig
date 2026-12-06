@@ -177,9 +177,9 @@ def length_pair_index_available(sample_context: "SampleContext") -> bool:
 
 
 def length_pair_display_label(sample_context: "SampleContext") -> str:
-    index = sample_context.degradation_index
+    index = _valid_length_pair_index(sample_context.degradation_index)
     severity = str(sample_context.degradation_severity or "none")
-    if not length_pair_index_available(sample_context):
+    if index is None:
         return "unavailable" + (f"; orthogonal {severity}" if severity != "none" else "")
     if index > _THRESHOLDS["degradation_pair_biased_upper"]:
         label = "capture-biased"
@@ -433,6 +433,8 @@ def _infer_library_prep(tpm_by_symbol, signals, *, represented_symbols=None):
 
     if (
         histone_covered and mt_panel_covered and rrna_covered
+        and mt_fraction is not None
+        and histone_frac is not None
         and mt_rrna_fraction_of_mt is not None
         and mt_fraction >= _THRESHOLDS["mt_fraction_suspicious_floor"]
     ):
@@ -448,7 +450,6 @@ def _infer_library_prep(tpm_by_symbol, signals, *, represented_symbols=None):
             return "ribo_depleted", 0.85
         if (
             histone_frac <= _THRESHOLDS["histone_fraction_polyA_ceiling"]
-            and mt_fraction is not None
             and mt_fraction >= _THRESHOLDS["mt_fraction_suspicious_floor"]
             and mt_rrna_fraction_of_mt <= _THRESHOLDS["mt_rrna_fraction_of_mt_depleted_ceiling"]
         ):
@@ -458,6 +459,7 @@ def _infer_library_prep(tpm_by_symbol, signals, *, represented_symbols=None):
     # poly-A when the rRNA panel is incomplete, but not at high confidence.
     if (
         histone_covered and mrna_valid and mt_fraction is not None
+        and histone_frac is not None
         and mt_fraction >= _THRESHOLDS["mt_fraction_suspicious_floor"]
         and histone_frac <= _THRESHOLDS["histone_fraction_polyA_ceiling"]
     ):
@@ -1478,7 +1480,7 @@ def plot_expression_concentration_top_features_qc(
         annotation = _format_feature_share(float(share))
         if qc.group != "other" and share >= 0.005:
             annotation += f"  {qc.label}"
-        ax_bar.text(share, yi, "  " + annotation, va="center", fontsize=8)
+        ax_bar.text(float(share), float(yi), "  " + annotation, va="center", fontsize=8)
     ax_bar.spines["top"].set_visible(False)
     ax_bar.spines["right"].set_visible(False)
     _add_expression_concentration_legend(ax_bar, classes, colors)

@@ -20,7 +20,7 @@ from pathlib import Path
 import gzip
 import json
 import re
-from typing import Any, Iterable
+from typing import Any, Iterable, cast
 
 import pandas as pd
 
@@ -356,7 +356,7 @@ class VariantRecord:
         coordinates = tuple(
             coordinate
             if isinstance(coordinate, VariantCoordinate)
-            else VariantCoordinate(**dict(coordinate))
+            else VariantCoordinate(**dict(cast(Mapping[str, Any], coordinate)))
             for coordinate in supplied_coordinates
         )
         representation = "coordinate" if coordinates else "symbolic"
@@ -686,7 +686,7 @@ def variant_record_gene_is_negated(record: object, gene: str) -> bool:
     )
 
 
-def _explicit_fusion_pair(record: object) -> tuple[str, ...]:
+def _explicit_fusion_pair(record: Mapping[str, Any]) -> tuple[str, ...]:
     """Return one connected, non-negated fusion pair from the event fields."""
     for key in ("gene", "variant", "alteration", "raw_name"):
         text = str(record.get(key) or "").upper()
@@ -1064,7 +1064,7 @@ _SUPPORT_COLUMNS = {
 }
 
 
-def _numeric(value: object) -> float | None:
+def _numeric(value: Any) -> float | None:
     try:
         result = float(value)
     except (TypeError, ValueError):
@@ -1079,7 +1079,7 @@ def _positive_integer(value: object, *, field_name: str) -> int | None:
     if not text:
         return None
     numeric = _numeric(text)
-    if numeric is None or numeric < 1 or not numeric.is_integer():
+    if numeric is None or numeric < 1 or not float(numeric).is_integer():
         raise ValueError(f"{field_name} must be a positive integer, got {text!r}")
     return int(numeric)
 
@@ -1167,11 +1167,11 @@ def _records_from_typed_json(
 
 
 def _coordinate_from_row(row) -> VariantCoordinate | None:
-    contig_col = _find_column(row.index, _CONTIG_COLUMNS)
-    start_col = _find_column(row.index, _START_COLUMNS)
-    end_col = _find_column(row.index, _END_COLUMNS)
-    ref_col = _find_column(row.index, _REF_COLUMNS)
-    alt_col = _find_column(row.index, _ALT_COLUMNS)
+    contig_col = _find_column(row.keys(), _CONTIG_COLUMNS)
+    start_col = _find_column(row.keys(), _START_COLUMNS)
+    end_col = _find_column(row.keys(), _END_COLUMNS)
+    ref_col = _find_column(row.keys(), _REF_COLUMNS)
+    alt_col = _find_column(row.keys(), _ALT_COLUMNS)
     contig = _text(row.get(contig_col)) if contig_col is not None else ""
     start = (
         _positive_integer(row.get(start_col), field_name="Variant start")
@@ -1253,7 +1253,7 @@ def _reject_sample_genomic_state(text: str, variant_type: str) -> None:
 
 
 def _confidence_from_row(row) -> str:
-    col = _find_column(row.index, _CONFIDENCE_COLUMNS)
+    col = _find_column(row.keys(), _CONFIDENCE_COLUMNS)
     return _text(row.get(col)) if col is not None else ""
 
 
@@ -1327,7 +1327,7 @@ def _records_from_dataframe(
     release_col = _find_column(df.columns, _ENSEMBL_RELEASE_COLUMNS)
     caller_version_col = _find_column(df.columns, _CALLER_VERSION_COLUMNS)
     records: list[VariantRecord] = []
-    for idx, row in df.iterrows():
+    for pos, (idx, row) in enumerate(zip(df.index, df.to_dict(orient="records"))):
         raw_gene = _text(row.get(gene_col)) if gene_col is not None else ""
         gene = _clean_gene(raw_gene)
         variant = _text(row.get(variant_col)) if variant_col is not None else ""
@@ -1338,7 +1338,7 @@ def _records_from_dataframe(
         if not variant:
             variant = " ".join(
                 part
-                for part in (_text(value) for value in row.values)
+                for part in (_text(value) for value in row.values())
                 if part
             ).strip()
         # Keep the complete structured gene cell for connected fusion-pair
@@ -1362,6 +1362,7 @@ def _records_from_dataframe(
             else None
         )
         active_release = row_release or ensembl_release
+        row_index = int(idx) if isinstance(idx, (int, str)) else pos
         records.append(
             VariantRecord.from_mapping(
                 {
@@ -1369,7 +1370,7 @@ def _records_from_dataframe(
                     "variant": variant or full_text,
                     "variant_type": variant_type,
                     "source_path": source_path,
-                    "row_index": int(idx),
+                    "row_index": row_index,
                     "confidence": _confidence_from_row(row),
                     "result_status": _result_status_from_row(row),
                     "filter_status": filter_status,

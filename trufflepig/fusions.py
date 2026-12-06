@@ -219,7 +219,7 @@ _TOTAL_SUPPORT_COLUMNS = {
 }
 
 
-def _numeric(value: object) -> float | None:
+def _numeric(value: Any) -> float | None:
     try:
         result = float(value)
     except Exception:
@@ -278,7 +278,7 @@ def _support_from_row(row) -> tuple[dict[str, float], float | None]:
 
 
 def _row_value(row, candidates: set[str]) -> str:
-    col = _find_column(row.index, candidates)
+    col = _find_column(row.keys(), candidates)
     return _text(row.get(col)) if col is not None else ""
 
 
@@ -290,7 +290,7 @@ def _records_from_dataframe(df: pd.DataFrame, *, source_path: str) -> list[Fusio
         "5prime_3prime" if gene_a_col is not None and gene_b_col is not None else ""
     )
     records: list[FusionRecord] = []
-    for idx, row in df.iterrows():
+    for pos, (idx, row) in enumerate(zip(df.index, df.to_dict(orient="records"))):
         orientation = base_orientation
         gene_a = _clean_gene(row.get(gene_a_col)) if gene_a_col is not None else ""
         gene_b = _clean_gene(row.get(gene_b_col)) if gene_b_col is not None else ""
@@ -307,12 +307,13 @@ def _records_from_dataframe(df: pd.DataFrame, *, source_path: str) -> list[Fusio
         if not gene_a or not gene_b or gene_a == gene_b:
             continue
         support, support_total = _support_from_row(row)
+        row_index = int(idx) if isinstance(idx, (int, str)) else pos
         records.append(
             FusionRecord(
                 gene_a=gene_a,
                 gene_b=gene_b,
                 source_path=source_path,
-                row_index=int(idx),
+                row_index=row_index,
                 effect=_row_value(row, _EFFECT_COLUMNS),
                 frame=_row_value(row, _FRAME_COLUMNS),
                 caller=_row_value(row, _CALLER_COLUMNS),

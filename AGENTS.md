@@ -1,5 +1,9 @@
 # Repository notes for Codex
 
+## Linting and type checking
+
+Run `./lint.sh` before finishing any change. It runs `ruff check trufflepig tests` and `ty check --error-on-warning` on `trufflepig`.
+
 ## Running tests
 
 **Always use `./test.sh`, not raw `pytest`.**

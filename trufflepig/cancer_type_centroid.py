@@ -30,6 +30,8 @@ Two complementary signals, neither of which uses the marker panels:
 
 from __future__ import annotations
 
+from typing import cast
+
 import numpy as np
 import pandas as pd
 
@@ -107,7 +109,7 @@ def _bulk_centroids():
             pd.to_numeric, errors="coerce"
         )
         if view.shape[1] >= 40:
-            bulk = np.log1p(view.clip(lower=0.0).fillna(0.0))
+            bulk = cast(pd.DataFrame, np.log1p(view.clip(lower=0.0).fillna(0.0)))
     except Exception:  # noqa: BLE001
         bulk = None
     if bulk is None:  # fallback: 33 TCGA bulk centroids
@@ -119,7 +121,10 @@ def _bulk_centroids():
             .set_index("Symbol")
         )
         cols = [c for c in pan.columns if c.endswith("_TPM")]
-        bulk = np.log1p(pan[cols].apply(pd.to_numeric, errors="coerce").fillna(0.0))
+        bulk = cast(
+            pd.DataFrame,
+            np.log1p(pan[cols].apply(pd.to_numeric, errors="coerce").fillna(0.0)),
+        )
         bulk.columns = [c[:-4] for c in cols]
     informative = bulk.index[(bulk.max(axis=1) >= _MIN_INFORMATIVE_LOG_TPM)]
     out = (bulk, informative)
@@ -152,7 +157,7 @@ def _deconvolved_range():
             index="symbol", columns="cancer_code", values="tumor_tpm_q3",
             aggfunc="median",
         )
-        logmed = np.log1p(med)
+        logmed = cast(pd.DataFrame, np.log1p(med))
         markers = {}
         for code in med.columns:
             others = logmed.drop(columns=[code]).median(axis=1)
@@ -253,7 +258,7 @@ def tumor_only_correlations(tumor_sample_by_symbol, restrict_to=None):
     if ref.empty or not tumor_sample_by_symbol:
         return pd.Series(dtype=float)
     sample = pd.Series(tumor_sample_by_symbol, dtype=float)
-    sample = np.log1p(sample[sample.index.notna()].clip(lower=0))
+    sample = cast(pd.Series, np.log1p(sample[sample.index.notna()].clip(lower=0)))
     shared = sample.index.intersection(ref.index)
     if len(shared) < 200:
         return pd.Series(dtype=float)
@@ -302,7 +307,7 @@ def zscore_centroid_correlations(sample_tpm_by_symbol, restrict_to=None):
     if not sample_tpm_by_symbol:
         return pd.Series(dtype=float)
     sample = pd.Series(sample_tpm_by_symbol, dtype=float)
-    sample = np.log1p(sample[sample.index.notna()].clip(lower=0))
+    sample = cast(pd.Series, np.log1p(sample[sample.index.notna()].clip(lower=0)))
     shared = genes.intersection(sample.index)
     if len(shared) < 100:
         return pd.Series(dtype=float)
@@ -356,8 +361,9 @@ def centroid_correlations(sample_tpm_by_symbol, restrict_to=None):
     # Reference-derived pseudo-samples and partially mapped real inputs can contain a small number
     # of NaN/inf values. One non-finite rank makes ``np.corrcoef`` return NaN for every cohort, so
     # remove those genes before finding the shared informative space.
-    sample = sample[sample.index.notna()].replace([np.inf, -np.inf], np.nan).dropna()
-    sample = np.log1p(sample.clip(lower=0))
+    sample = sample[sample.index.notna()]
+    sample = sample[np.isfinite(sample)]
+    sample = cast(pd.Series, np.log1p(sample.clip(lower=0)))
     shared = sample.index.intersection(informative)
     if len(shared) < 200:
         return pd.Series(dtype=float)

@@ -82,7 +82,7 @@ def _hypothesis_evidence_channels(
         channel: str,
         stage: str,
         role: str,
-        support: float,
+        support: float | None,
         selector: str = "",
         code: str = "",
         context_code: str = "",
