@@ -1680,7 +1680,7 @@ def _apply_nutm_adcc_surrogate_conflict(
         "in an admitted NUT carcinoma expression context"
     )
     declared = adcc.details.get("hard_report_label_blockers") or ()
-    blockers = [declared] if isinstance(declared, str) else list(declared)
+    blockers: list[Any] = [declared] if isinstance(declared, str) else list(declared)
     if reason not in blockers:
         blockers.append(reason)
     adcc.details["hard_report_label_blockers"] = blockers

@@ -22,7 +22,7 @@ Pipeline order:
 
 from __future__ import annotations
 
-from typing import Iterable, Mapping, Sequence
+from typing import Any, Iterable, Mapping, Sequence
 
 from pirlygenes.expression.qc import (
     TECHNICAL_RNA_GROUPS,
@@ -67,7 +67,7 @@ _QC_GROUP_DISPLAY_LABEL = {
 
 def summarize_qc_class_shares(
     gene_tpm_items: Iterable[tuple[str, float]],
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Summarize total TPM share by QC class/group.
 
     Includes a per-gene breakdown for the
@@ -300,7 +300,7 @@ def qc_category_levels_lines(
     return lines
 
 
-def technical_rna_component_phrase(summary: Mapping[str, object] | None) -> str:
+def technical_rna_component_phrase(summary: Mapping[str, Any] | None) -> str:
     """Human-readable breakdown of mtDNA/rRNA-like / lncRNA-artifact TPM burden."""
     if not summary:
         return ""

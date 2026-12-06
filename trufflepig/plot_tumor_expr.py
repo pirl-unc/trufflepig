@@ -580,7 +580,7 @@ def estimate_tumor_expression(
         tumor_adj = max(0, (observed - (1 - purity_clamp) * tme_ref) / purity_clamp)
 
         # TCGA percentile
-        ref_vals = cancer_expr_all.loc[symbol].values
+        ref_vals = np.asarray(cancer_expr_all.loc[symbol], dtype=float)
         n = len(ref_vals)
         below = np.sum(ref_vals < tumor_adj)
         equal = np.sum(np.isclose(ref_vals, tumor_adj, atol=0.01))
@@ -2083,7 +2083,7 @@ def plot_target_attribution(
         for comp, tpm in attr.items():
             totals[comp] = totals.get(comp, 0.0) + float(tpm)
     compartments = sorted(totals, key=lambda c: -totals[c])
-    palette = plt.cm.tab20.colors
+    palette = getattr(plt.cm.tab20, "colors")
     comp_colors = {c: palette[i % len(palette)] for i, c in enumerate(compartments)}
 
     y = np.arange(n)
@@ -2646,7 +2646,7 @@ def plot_purity_adjusted_targets(
     ]
     fig.legend(handles=legend_elements, loc="lower center", ncol=4, fontsize=8)
 
-    plt.tight_layout(rect=[0, 0.04, 1, 1])
+    plt.tight_layout(rect=(0, 0.04, 1, 1))
 
     if save_to_filename:
         fig.savefig(save_to_filename, dpi=save_dpi, bbox_inches="tight")

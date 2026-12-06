@@ -455,7 +455,11 @@ def build_cancer_type_signal_matrix(
                 predicted_code=code,
                 support=_safe_float(channel.get("support")),
                 confidence=_safe_float(channel.get("support")),
-                rank=_safe_float(details.get("rank")),
+                rank=(
+                    int(rank_val)
+                    if (rank_val := _safe_float(details.get("rank"))) is not None
+                    else None
+                ),
                 support_metric="channel_support",
                 context_code=context_code,
                 selects_report_label=bool(channel.get("selects_report_label")),
@@ -882,7 +886,7 @@ def build_signal_matrix_summary_markdown(
         .sort_values(["selects_report_label", "_support"], ascending=[False, False], kind="stable")
         .head(max_rows)
     )
-    for _, row in ranked.iterrows():
+    for row in ranked.to_dict(orient="records"):
         agree = (
             "entity"
             if row.get("entity_agrees_final") is True
@@ -922,7 +926,11 @@ def compact_signal_plot_rows(matrix: pd.DataFrame, *, max_rows: int = 18) -> pd.
     df["_selected"] = df["selects_report_label"].fillna(False).astype(bool)
     df["_details_map"] = df["details"].map(_parse_details)
     df["_label_space"] = df["_details_map"].map(
-        lambda details: _clean(details.get("label_space"))
+        lambda details: (
+            _clean(details.get("label_space"))
+            if isinstance(details, Mapping)
+            else ""
+        )
     )
     df["_mmr"] = (
         df["role"].fillna("").astype(str).str.contains("mismatch_repair", case=False)

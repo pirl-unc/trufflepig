@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 from ..decomposition.cancer_type_decision import CancerTypeDecision
 
@@ -1238,7 +1238,7 @@ def select_report_scope_from_evidence(
     df_expr,
     analysis: Mapping[str, Any],
     *,
-    rare_marker_hypotheses: list[Mapping[str, Any]] | None = None,
+    rare_marker_hypotheses: Sequence[Mapping[str, Any]] | None = None,
     fusion_scope_inference: Mapping[str, Any] | None = None,
     cancer_type_decision: CancerTypeDecision | None = None,
 ) -> dict[str, Any]:

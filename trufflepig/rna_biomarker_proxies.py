@@ -681,13 +681,14 @@ def _reference_gene_medians_cached(
     reference = reference[
         reference["_symbol"].astype(bool) & reference["_expression"].notna()
     ]
-    medians = (
+    medians_raw = (
         reference.groupby("_symbol", sort=False)["_expression"]
         .median()
         .clip(lower=0.0)
         .astype(float)
         .to_dict()
     )
+    medians = {str(k): float(v) for k, v in medians_raw.items()}
     component_codes = tuple(
         sorted(
             {
@@ -1285,7 +1286,7 @@ def score_hrd_rna_proxy(
     purity_state = purity_ctx["purity_state"]
     purity_adjusted = False
 
-    if calibrated_score is not None:
+    if calibrated_score is not None and raw_score is not None:
         if purity_state == "low" and purity_val is not None:
             calibrated_score = raw_score * max(0.25, purity_val / cal["borderline_purity"])
             purity_adjusted = True

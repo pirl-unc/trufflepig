@@ -1,5 +1,7 @@
 """Dataset metadata and cancer-type registry inspection commands."""
 
+from typing import Any
+
 from pirlygenes.gene_sets_cancer import cancer_therapy_targets
 from trufflepig.reference import cancer_types
 from ..plot import (
@@ -100,8 +102,8 @@ def clinical_group_for_row(row) -> str:
 
 @named("cancers")
 def print_cancer_registry(
-    family: str = None,
-    tissue: str = None,
+    family: str | None = None,
+    tissue: str | None = None,
     show_all: bool = True,
     details: bool = False,
 ):
@@ -422,7 +424,7 @@ def print_cancer_registry(
     def _rule(widths):
         return "  ".join("-" * width for width in widths)
 
-    records = []
+    records: list[dict[str, Any]] = []
     for _, row in df.iterrows():
         code = _clean(row["code"])
         lookup_code, subtype = _resolve_lookup(row)

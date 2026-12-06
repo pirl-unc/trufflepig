@@ -172,10 +172,16 @@ def _tumor_tpm_by_symbol_from_ranges(ranges_df) -> dict[str, float]:
         symbol = str(row.get("symbol") or "").strip()
         if not symbol or symbol.lower() == "nan":
             continue
-        value = pd.to_numeric(row.get(value_col), errors="coerce")
+        raw_value = row.get(value_col)
+        if raw_value is None:
+            continue
+        try:
+            value = float(raw_value)
+        except (TypeError, ValueError):
+            continue
         if pd.isna(value):
             continue
-        mapping[symbol] = float(value)
+        mapping[symbol] = value
     return mapping
 
 

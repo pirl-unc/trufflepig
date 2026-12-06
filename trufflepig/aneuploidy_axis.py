@@ -98,7 +98,7 @@ def aneuploidy_score(sample_tpm_by_symbol: Mapping[str, float],
     if not genes:
         return {"score": None, "n_arms": 0, "arm_profile": {}, "top_gained": [], "top_lost": []}
     logratio = np.log2((sample.loc[genes] + 1.0) / (ref.loc[genes] + 1.0))
-    by_arm = pd.DataFrame({"arm": [arms[g] for g in genes], "lr": logratio.values})
+    by_arm = pd.DataFrame({"arm": [arms[g] for g in genes], "lr": np.asarray(logratio)})
     counts = by_arm.groupby("arm")["lr"].count()              # real (non-NaN) values per arm
     arm_med = by_arm.groupby("arm")["lr"].median()[counts >= min_genes_per_arm]
     if arm_med.empty:

@@ -18,7 +18,7 @@ def _split_semicolon(value: object) -> list[str]:
     return [part.strip() for part in text.split(";") if part.strip()]
 
 
-def _safe_float(value: object, default: float = 0.0) -> float:
+def _safe_float(value: Any, default: float = 0.0) -> float:
     try:
         result = float(value)
     except Exception:
@@ -28,7 +28,7 @@ def _safe_float(value: object, default: float = 0.0) -> float:
     return result
 
 
-def _safe_int(value: object, default: int = 0) -> int:
+def _safe_int(value: Any, default: int = 0) -> int:
     try:
         return int(float(value))
     except Exception:
@@ -341,7 +341,7 @@ def match_rare_cancer_fusion_rules(fusion_records) -> list[dict[str, Any]]:
     if not records:
         return []
     rules = rare_cancer_fusion_rules_df().fillna("")
-    hits: list[tuple[tuple[float, int, float], dict[str, Any]]] = []
+    hits: list[tuple[tuple[float, int, int, float], dict[str, Any]]] = []
     confidence_rank = {"high": 2, "moderate": 1, "low": 0}
     for _, rule in rules.iterrows():
         min_support = _safe_float(rule.get("min_total_support"), 0.0)

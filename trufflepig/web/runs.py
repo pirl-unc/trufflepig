@@ -213,7 +213,10 @@ class RunStore:
         _atomic_write_json(run_root / "run.json", descriptor)
 
         (runner or _spawn)(cmd, log_path, status_path)
-        return self.get(run_id)
+        run = self.get(run_id)
+        if run is None:
+            raise RuntimeError(f"Submitted run {run_id!r} could not be loaded")
+        return run
 
     def submit_compare(
         self,
@@ -260,7 +263,10 @@ class RunStore:
         _atomic_write_json(run_root / "run.json", descriptor)
 
         (runner or _spawn)(cmd, log_path, status_path)
-        return self.get(run_id)
+        run = self.get(run_id)
+        if run is None:
+            raise RuntimeError(f"Submitted run {run_id!r} could not be loaded")
+        return run
 
     def reconcile_orphaned_runs(self) -> int:
         """Rewrite stale ``state: "running"`` markers from prior server runs.

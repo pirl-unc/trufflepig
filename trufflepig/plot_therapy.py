@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from functools import lru_cache
+from typing import Any, cast
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -1273,7 +1274,7 @@ def plot_ctas_vs_cancer_type_detail(
             if col in ref_by_id.columns and col != testis_col:
                 vital_tissue_cols.append((tissue, col))
 
-    rows = []
+    rows: list[dict[str, Any]] = []
     for gid, sym in cta_id_to_name.items():
         gid_clean = _strip_ensembl_version(str(gid))
         s_tpm = sample_tpm.get(gid_clean, 0.0)
@@ -1281,16 +1282,25 @@ def plot_ctas_vs_cancer_type_detail(
             continue
         if gid_clean not in ref_by_id.index:
             continue
-        ref_row = ref_by_id.loc[gid_clean]
-        cohort_val = float(ref_row[cancer_col])
+        cohort_val = float(cast(Any, ref_by_id.at[gid_clean, cancer_col]))
         origin_val = (
-            float(ref_row[origin_col]) if origin_col and origin_col in ref_row else None
+            float(cast(Any, ref_by_id.at[gid_clean, origin_col]))
+            if origin_col and origin_col in ref_by_id.columns
+            else None
         )
-        testis_val = float(ref_row[testis_col]) if testis_col else None
+        testis_val = (
+            float(cast(Any, ref_by_id.at[gid_clean, testis_col]))
+            if testis_col
+            else None
+        )
 
         worst_vital = None
         for tissue, col in vital_tissue_cols:
-            val = float(ref_row[col]) if col in ref_row else 0.0
+            val = (
+                float(cast(Any, ref_by_id.at[gid_clean, col]))
+                if col in ref_by_id.columns
+                else 0.0
+            )
             if worst_vital is None or val > worst_vital[1]:
                 worst_vital = (tissue, val, col)
 
@@ -1684,7 +1694,7 @@ def plot_therapy_pathway_state(
     bucket_priority = {"up": 0, "down": 0, "mixed": 1, "indeterminate": 2}
     items.sort(key=lambda r: bucket_priority.get(r["state"], 2))
 
-    plot_rows = []
+    plot_rows: list[dict[str, Any]] = []
     for axis_idx, item in enumerate(items):
         panels = []
         if item["up_fold"] is not None:

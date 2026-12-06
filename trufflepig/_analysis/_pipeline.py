@@ -1520,7 +1520,11 @@ def _analyze_body(run: AnalyzeRun):
                     outputs={
                         "previous_cancer_type": previous_cancer_code,
                         "cancer_type": cancer_code,
-                        "selected_by": selected_scope.get("selected_by"),
+                        "selected_by": (
+                            selected_scope.get("selected_by")
+                            if selected_scope is not None
+                            else None
+                        ),
                         "decomposition_supported_cancer_type": (
                             cancer_type_decision.supported_code
                         ),

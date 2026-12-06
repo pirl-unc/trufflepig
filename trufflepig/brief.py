@@ -691,7 +691,12 @@ def recommend_therapies(
         if dedupe_key in seen_symbols:
             continue
         seen_symbols.add(dedupe_key)
-        deduped.append(TherapyRecommendation(therapy=t, expression=expr))
+        deduped.append(
+            TherapyRecommendation(
+                therapy={str(k): v for k, v in t.items()},
+                expression=expr,
+            )
+        )
         if len(deduped) >= limit:
             break
     return deduped
@@ -1186,7 +1191,9 @@ def _cancer_type_basis_line(analysis, cancer_code: str) -> str:
         )
     call_rescue = analysis.get("cancer_call_rescue") or {}
     if call_rescue and not constrained_code and source != "user-specified":
-        return _cancer_call_rescue_basis_line(analysis, cancer_code)
+        rescue_line = _cancer_call_rescue_basis_line(analysis, cancer_code)
+        if rescue_line:
+            return rescue_line
     decomposition_decision = CancerTypeDecision.from_analysis(
         analysis,
         cancer_code,
@@ -1609,9 +1616,10 @@ def _candidate_support_score(row: dict | None) -> float | None:
         "support_geomean",
         "support_score",
     ):
-        if row.get(key) is not None:
+        val = row.get(key)
+        if val is not None:
             try:
-                return float(row.get(key))
+                return float(val)
             except (TypeError, ValueError):
                 continue
     return None

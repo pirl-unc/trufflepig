@@ -13,6 +13,7 @@ from collections import Counter
 from functools import lru_cache
 import logging
 import re
+from typing import Any
 
 from .cancer_ontology import cancer_codes_context_compatible
 from .hla import (
@@ -138,7 +139,7 @@ def _safe_int(value, default=0) -> int:
         return int(default)
 
 
-_THERAPY_FILTER_RULES = (
+_THERAPY_FILTER_RULES: tuple[dict[str, Any], ...] = (
     {
         "cancer_code": "PRAD",
         "symbol": "FAP",
@@ -2937,6 +2938,8 @@ def _note_beyond_stated_text(note: str, stated: str) -> str:
     remainder = note.strip()
     while remainder:
         match = re.match(r"([^;,]*)(?:[;,]\s*|$)", remainder)
+        if match is None:
+            break
         clause = match.group(1).strip(" .")
         if clause and clause.casefold() not in already:
             break

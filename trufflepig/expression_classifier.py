@@ -26,7 +26,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Mapping, cast
 
 import numpy as np
 import pandas as pd
@@ -298,6 +298,8 @@ def _training_matrices():
                 base = d[["Symbol"]].copy()
             frames.append(d[cols])
             label_by_column.update({str(column): code for column in cols})
+        if not frames or base is None:
+            return None
         expr = pd.concat(frames, axis=1)
         gt = pd.DataFrame(
             {"Ensembl_Gene_ID": expr.index, "Symbol": base["Symbol"].reindex(expr.index).values}
@@ -310,7 +312,7 @@ def _training_matrices():
         clean = clean.dropna(how="any")
         clean.index = base["Symbol"].reindex(clean.index).values
         clean = clean[~clean.index.duplicated(keep="first")]
-        logc = np.log1p(clean.clip(lower=0))
+        logc = cast(pd.DataFrame, np.log1p(clean.clip(lower=0)))
         raw_variance = logc.var(axis=1)
         raw_genes = list(
             raw_variance.sort_values(ascending=False).index[:_N_GENES]
@@ -414,7 +416,7 @@ def _mismatch_repair_training_matrix():
         clean = clean.dropna(how="any")
         clean.index = base["Symbol"].reindex(clean.index).values
         clean = clean[~clean.index.duplicated(keep="first")]
-        logc = np.log1p(clean.clip(lower=0))
+        logc = cast(pd.DataFrame, np.log1p(clean.clip(lower=0)))
         var = logc.var(axis=1)
         genes = list(var.sort_values(ascending=False).index[:_N_GENES])
         X = np.nan_to_num(
@@ -516,7 +518,7 @@ def _trained_hierarchy_models():
         models = {}
         for stage, labeler in labelers.items():
             stage_y = np.asarray([labeler(code) for code in y])
-            keep = np.asarray([bool(label) for label in stage_y])
+            keep = np.asarray([bool(label) for label in stage_y], dtype=bool)
             if keep.sum() < 2 or len(set(stage_y[keep])) < 2:
                 continue
             pipe = _fit_lr_model(X[keep], stage_y[keep])
@@ -563,12 +565,12 @@ def _release_mismatch_repair_ensemble():
     if df.empty:
         return None
     try:
-        members = []
-        for member_index, group in df.groupby("member_index", sort=True):
+        members: list[dict[str, Any]] = []
+        for _member_index, group in df.groupby("member_index", sort=True):
             ordered = group.sort_values("feature_index").copy()
             members.append(
                 {
-                    "member_index": int(member_index),
+                    "member_index": int(ordered["member_index"].iloc[0]),
                     "member": _clean(ordered["member"].iloc[0]),
                     "feature_space": _clean(ordered["feature_space"].iloc[0]),
                     "feature_selection": _clean(ordered["feature_selection"].iloc[0]),

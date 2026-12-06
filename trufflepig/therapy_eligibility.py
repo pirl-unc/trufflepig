@@ -529,7 +529,7 @@ def collect_evidence_requests(assessments: list[dict]) -> list[dict]:
     without generating testing tasks. Merging retains every affected treatment,
     distinct assay specification and reason.
     """
-    groups = []
+    groups: list[dict[str, Any]] = []
     list_fields = ("keys", "accepted_inputs", "affects", "reasons", "requirements", "details", "evidence")
     for assessment in assessments:
         requirements = assessment.get("eligibility", {}).get("requirements", [])
@@ -549,6 +549,7 @@ def collect_evidence_requests(assessments: list[dict]) -> list[dict]:
                 for group in groups
                 if key in group["keys"] or signature in group["question_signatures"]
             ]
+            request: dict[str, Any]
             if matches:
                 request = matches[0]
                 for other in matches[1:]:

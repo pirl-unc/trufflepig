@@ -10,6 +10,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from typing import Any
+
 import seaborn as sns
 import matplotlib.pyplot as plt
 
@@ -273,11 +275,12 @@ def plot_gene_expression(
                         va="top",
                     )
                 )
+        hk_adjust_args: dict[str, Any] = {**adjust_args, "expand": (1.4, 2.0)}
         adjust_text(
             hk_texts,
             force_text=(0.5, 1.0),
             force_points=(0.5, 1.0),
-            **{**adjust_args, "expand": (1.4, 2.0)},
+            **hk_adjust_args,
         )
 
     # Reference lines at key TPM thresholds
@@ -327,6 +330,7 @@ def plot_gene_expression(
         point_x.append(cat_to_x[row.category])
         point_y.append(row.TPM)
 
+    final_adjust_args: dict[str, Any] = dict(adjust_args)
     adjust_text(
         texts,
         x=point_x,
@@ -334,7 +338,7 @@ def plot_gene_expression(
         ax=cat.ax,
         force_text=(0.5, 1.0),
         force_points=(0.5, 1.0),
-        **adjust_args,
+        **final_adjust_args,
     )
 
     if save_to_filename:

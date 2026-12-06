@@ -53,7 +53,7 @@ def render_fold(x: Number, *, placeholder: str = "—") -> str:
     >>> render_fold(None)
     '—'
     """
-    if _none_or_nan(x):
+    if x is None or _none_or_nan(x):
         return placeholder
     x = float(x)
     if math.isinf(x):
@@ -81,7 +81,7 @@ def render_fraction(x: Number, *, placeholder: str = "—") -> str:
     >>> render_fraction(None)
     '—'
     """
-    if _none_or_nan(x):
+    if x is None or _none_or_nan(x):
         return placeholder
     x = float(x)
     if -0.001 <= x <= 1.001:
@@ -96,7 +96,7 @@ def render_fraction_no_decimal(x: Number, *, placeholder: str = "—") -> str:
     ``64%`` instead of ``64.3%`` — used where the narrative is the
     focus and precision noise hurts readability (e.g. the Brief).
     """
-    if _none_or_nan(x):
+    if x is None or _none_or_nan(x):
         return placeholder
     x = float(x)
     if -0.001 <= x <= 1.001:
@@ -129,7 +129,7 @@ def render_tpm(x: Number, *, placeholder: str = "—") -> str:
     >>> render_tpm(None)
     '—'
     """
-    if _none_or_nan(x):
+    if x is None or _none_or_nan(x):
         return placeholder
     x = float(x)
     ax = abs(x)
@@ -153,7 +153,7 @@ def render_score(x: Number, *, placeholder: str = "—") -> str:
     >>> render_score(None)
     '—'
     """
-    if _none_or_nan(x):
+    if x is None or _none_or_nan(x):
         return placeholder
     return f"{float(x):.3f}"
 

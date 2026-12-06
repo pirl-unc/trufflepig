@@ -166,6 +166,13 @@ class HlaEligibility:
         return result
 
 
+def _require_hla_allele(value: str) -> Allele:
+    parsed = hla_allele(value)
+    if parsed is None:
+        raise ValueError(f"Unparseable HLA allele: {value!r}")
+    return parsed
+
+
 def hla_typings_conflict(
     left: Iterable[str] | str, right: Iterable[str] | str, *,
     left_complete: Iterable[str] = (), right_complete: Iterable[str] = (),
@@ -176,8 +183,8 @@ def hla_typings_conflict(
     call; a P-group assertion is compared through the published membership
     matcher. Nomenclature comes exclusively from mhcgnomes.
     """
-    left = [hla_allele(a) for a in parse_hla_types(left)]
-    right = [hla_allele(a) for a in parse_hla_types(right)]
+    left_alleles = [_require_hla_allele(a) for a in parse_hla_types(left)]
+    right_alleles = [_require_hla_allele(a) for a in parse_hla_types(right)]
 
     def compatible(a, b):
         if a == b:
@@ -192,7 +199,7 @@ def hla_typings_conflict(
         depth = min(len(a.allele_fields), len(b.allele_fields))
         return a.annotations == b.annotations and a.allele_fields[:depth] == b.allele_fields[:depth]
 
-    for complete, other, loci in ((left, right, left_complete), (right, left, right_complete)):
+    for complete, other, loci in ((left_alleles, right_alleles, left_complete), (right_alleles, left_alleles, right_complete)):
         for allele in other:
             if allele.gene_name in loci and not any(compatible(allele, a) for a in complete):
                 return True
@@ -205,7 +212,7 @@ def evaluate_hla_eligibility(supplied, required, *, excluded=()) -> HlaEligibili
     required = tuple(parse_hla_types(required))
     excluded = tuple(parse_hla_types(excluded))
     version = protein_group_reference()[1] if any(
-        hla_allele(name).annotations == ("P",) for name in required + excluded
+        _require_hla_allele(name).annotations == ("P",) for name in required + excluded
     ) else ""
 
     def decision(status, observed=None, expected=None, reason=""):
@@ -218,7 +225,9 @@ def evaluate_hla_eligibility(supplied, required, *, excluded=()) -> HlaEligibili
     unresolved_exclusion = None
     for observed in supplied:
         for blocked in excluded:
-            match = hla_requirement_match(hla_allele(observed), hla_allele(blocked))
+            match = hla_requirement_match(
+                _require_hla_allele(observed), _require_hla_allele(blocked)
+            )
             if match == "matched":
                 return decision("excluded", observed, blocked, "Supplied typing matches an excluded HLA group")
             if match == "unresolved":
@@ -231,7 +240,9 @@ def evaluate_hla_eligibility(supplied, required, *, excluded=()) -> HlaEligibili
     unresolved = None
     for observed in supplied:
         for expected in required:
-            match = hla_requirement_match(hla_allele(observed), hla_allele(expected))
+            match = hla_requirement_match(
+                _require_hla_allele(observed), _require_hla_allele(expected)
+            )
             if match == "matched":
                 return decision("matched", observed, expected)
             if match == "unresolved":

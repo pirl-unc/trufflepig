@@ -491,19 +491,28 @@ def characterize_residual(residual, *, mode: str = "solid", space: str = "percen
     prolif = signature_score(residual, signatures["proliferation"], space)
     try:
         from .aneuploidy_axis import aneuploidy_score
-        aneu = aneuploidy_score(residual.to_dict())
+        aneu = aneuploidy_score({str(k): float(v) for k, v in residual.to_dict().items()})
     except Exception:  # noqa: BLE001 — aneuploidy axis (pyensembl/genome) is optional; degrade, don't crash
         logger.debug("aneuploidy_score failed in characterize_residual; degrading to None", exc_info=True)
         aneu = {"score": None, "top_gained": [], "top_lost": []}
-    aneu_score = aneu["score"]                                  # None when aneuploidy unavailable (valid JSON null)
+    aneu_score_raw = aneu["score"]                              # None when aneuploidy unavailable (valid JSON null)
+    aneu_score: float | None = (
+        float(aneu_score_raw)
+        if isinstance(aneu_score_raw, (int, float))
+        else None
+    )
     proliferative = bool(prolif is not None and prolif >= _PROLIFERATIVE_PCTL)
     aneuploid = bool(aneu_score is not None and aneu_score >= _ANEUPLOIDY_STRONG)
     support = ([s for s, ok in (("proliferation", proliferative), ("aneuploidy", aneuploid)) if ok] or ["weak"])
-    char = {"proliferation_percentile": _round_or_none(prolif, 1),
-            "proliferative": proliferative,
-            "aneuploidy_score": aneu_score, "aneuploid": aneuploid,
-            "aneuploidy_arms_gained": aneu["top_gained"], "aneuploidy_arms_lost": aneu["top_lost"],
-            "malignancy_support": "+".join(support)}
+    char: TumorCharacteristics = {
+        "proliferation_percentile": _round_or_none(prolif, 1),
+        "proliferative": proliferative,
+        "aneuploidy_score": aneu_score,
+        "aneuploid": aneuploid,
+        "aneuploidy_arms_gained": [str(arm) for arm in (aneu.get("top_gained") or ())],
+        "aneuploidy_arms_lost": [str(arm) for arm in (aneu.get("top_lost") or ())],
+        "malignancy_support": "+".join(support),
+    }
     if mode == "heme" and heme_info:
         char["heme_sublineage"] = {k: heme_info[k] for k in ("malignant_sublineage", "source", "sublineage_scores") if k in heme_info}
     return char
@@ -518,13 +527,14 @@ def _compartment_for(type_code, fam, classifier):
             from trufflepig.cancer_ontology import cancer_lineage_group
         except ImportError:
             cancer_lineage_group = None
-        for cand in (_candidates(type_code) if cancer_lineage_group else ()):
-            try:
-                g = cancer_lineage_group(cand)
-            except (KeyError, ValueError):                   # unknown candidate code — try the next
-                continue
-            if g:
-                return g
+        if cancer_lineage_group is not None:
+            for cand in _candidates(type_code):
+                try:
+                    g = cancer_lineage_group(cand)
+                except (KeyError, ValueError):                   # unknown candidate code — try the next
+                    continue
+                if g:
+                    return g
     return _FAMILY_COMPARTMENT.get((fam or "").lower())
 
 
@@ -533,7 +543,7 @@ def bulk_aneuploidy_amplitude(sample) -> float | None:
     sample = _as_series(sample)
     try:
         from .aneuploidy_axis import aneuploidy_score
-        s = aneuploidy_score(sample.to_dict()).get("score")
+        s = aneuploidy_score({str(k): float(v) for k, v in sample.to_dict().items()}).get("score")
     except Exception:  # noqa: BLE001 — aneuploidy axis (pyensembl/genome) is optional
         logger.debug("bulk aneuploidy amplitude unavailable", exc_info=True)
         return None
@@ -632,8 +642,11 @@ def decompose_expression(sample_tpm_by_symbol: Mapping[str, float], cancer=None,
         selected, confidence = mode, "routed: " + routing
     elif candidates:
         selected = max(candidates, key=lambda m: _rank_score(out[m].get("lineage_fit")))
-        confidence = (f"ambiguous compartment ({classifier['compartment']} vs {classifier['runner_up']}, "
-                      f"margin {classifier['margin']}) → {selected} by lineage fit — verify")
+        cls_info = classifier or {}
+        confidence = (
+            f"ambiguous compartment ({cls_info.get('compartment')} vs {cls_info.get('runner_up')}, "
+            f"margin {cls_info.get('margin')}) → {selected} by lineage fit — verify"
+        )
     elif out:
         selected = max(out, key=lambda m: _rank_score(out[m].get("lineage_fit")))
         confidence = "low (data-only fallback; no hint and classifier unavailable)"
@@ -649,7 +662,7 @@ def decompose_expression(sample_tpm_by_symbol: Mapping[str, float], cancer=None,
     # compartment-aware tumor-identity confirmation on the residual: prefer the fine compartment's
     # markers (melanoma/NE/embryonal/CNS/germ) and fall back to the selected mode's signature
     # (every mode has one, so sig_key always resolves to a real, present signature).
-    sig_key = (_COMPARTMENTS.get(compartment) or {}).get("tumor_sig") or _MODES[selected]["tumor_sig"]
+    sig_key = str((_COMPARTMENTS.get(compartment) or {}).get("tumor_sig") or _MODES[selected]["tumor_sig"])
     sig_genes = signatures.get(sig_key)
     characteristics["tumor_lineage_signature"] = sig_key
     characteristics["tumor_lineage_signature_score"] = (
@@ -657,8 +670,13 @@ def decompose_expression(sample_tpm_by_symbol: Mapping[str, float], cancer=None,
 
     note = next((v for k, v in _MOL_SUBTYPE_NOTE.items() if str(cancer or "").upper().endswith(k)), None)
     purity = _build_purity_block(sel, sample, signatures, characteristics["proliferative"])
-    lineage = {"compartment": compartment, "mode": selected, "type_code": type_code,
-               "routing": routing, "confidence": confidence}
+    lineage: LineageInfo = {
+        "compartment": compartment,
+        "mode": selected,
+        "type_code": type_code,
+        "routing": routing,
+        "confidence": confidence,
+    }
     return {"selected_mode": selected, "lineage": lineage, "routing": routing, "confidence": confidence,
             "classifier": classifier, "space": space, "subtype_note": note, "purity": purity,
             "tumor_characteristics": characteristics, "modes": out}

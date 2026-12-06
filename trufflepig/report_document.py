@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, List, Optional
+from typing import TYPE_CHECKING, Any, List, Optional
 
 if TYPE_CHECKING:
     from .report_view import Purity, ReportView
@@ -241,7 +241,7 @@ def build_figure_manifest(
         if purity.same_lineage_range and suffix in {
             "priority-targets.png", "priority-target-context.png",
         }:
-            caption += (
+            caption = (caption or "") + (
                 " Target source bands include the same-lineage reallocation stress test; "
                 "scenario-dependent targets have provisional source support."
             )
@@ -297,7 +297,7 @@ def build_report_document(
     if prefix is None:
         prefix = find_prefix(analyze_dir)
     headline = report_view.public_dict()
-    document = {
+    document: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "prefix": prefix,
         "sample_id": report_view.sample_id,

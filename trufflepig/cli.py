@@ -321,9 +321,11 @@ def cmd_serve(args) -> int:
     # install (uvicorn present but fastapi missing, or vice versa)
     # still surfaces the "install the extra" message instead of an
     # opaque ModuleNotFoundError on the next line.
+    import importlib
+
     try:
-        import uvicorn  # noqa: F401  (probed for presence)
-        from .web import create_app  # noqa: F401  (probes fastapi + markdown)
+        uvicorn = importlib.import_module("uvicorn")
+        from .web import create_app  # (probes fastapi + markdown)
     except ImportError as exc:
         print(
             "[trufflepig] `trufflepig serve` needs the web extras "
@@ -332,9 +334,6 @@ def cmd_serve(args) -> int:
             file=sys.stderr,
         )
         return 2
-
-    import uvicorn
-    from .web import create_app
 
     uvicorn.run(
         create_app(),

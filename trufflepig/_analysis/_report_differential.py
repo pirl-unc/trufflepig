@@ -1,5 +1,7 @@
 """Call summaries, vote tables, retained differentials, and integrated bullets."""
 
+from typing import Any
+
 from ..analyze import (
     cancer_type_context_from_analysis,
     cancer_type_tree_relationship,
@@ -743,7 +745,7 @@ def _same_lineage_target_rank_rows(symbols, row_lookup):
     These are source-signal ranks among the supplied targets, not treatment
     recommendations. Clinical eligibility and maturity retain their own order.
     """
-    rows = []
+    rows: list[dict[str, Any]] = []
     for symbol in sorted(set(symbols)):
         evidence = row_lookup.get(symbol)
         values = evidence.get("same_lineage_scenario_tpm") if evidence is not None else None
@@ -1235,13 +1237,17 @@ def _integrated_evidence_bullets(analysis, decomp_results=None):
     if fit_label in {"weak", "ambiguous"} and fit_message:
         uncertainty.append(fit_message)
     try:
-        overall = float(purity.get("overall_estimate"))
-        lower = float(purity.get("overall_lower"))
-        upper = float(purity.get("overall_upper"))
-        if overall < 0.20:
-            uncertainty.append("low purity amplifies residual host/background signal")
-        if upper - lower >= 0.25:
-            uncertainty.append(f"purity remains broad at {lower:.0%}-{upper:.0%}")
+        overall_raw = purity.get("overall_estimate")
+        lower_raw = purity.get("overall_lower")
+        upper_raw = purity.get("overall_upper")
+        if overall_raw is not None and lower_raw is not None and upper_raw is not None:
+            overall = float(overall_raw)
+            lower = float(lower_raw)
+            upper = float(upper_raw)
+            if overall < 0.20:
+                uncertainty.append("low purity amplifies residual host/background signal")
+            if upper - lower >= 0.25:
+                uncertainty.append(f"purity remains broad at {lower:.0%}-{upper:.0%}")
     except (TypeError, ValueError):
         pass
     integration = purity.get("components", {}).get("integration", {})

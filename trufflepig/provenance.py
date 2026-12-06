@@ -431,8 +431,9 @@ def plot_provenance_funnel(
         values.append(rest_frac)
     values = np.array(values, dtype=float)
 
+    tab20_colors = getattr(plt.cm.tab20, "colors")
     colors = ["#e74c3c"] + [
-        plt.cm.tab20.colors[i % len(plt.cm.tab20.colors)]
+        tab20_colors[i % len(tab20_colors)]
         for i in range(len(values) - 1)
     ]
 

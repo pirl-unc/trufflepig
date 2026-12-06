@@ -34,7 +34,7 @@ def _split_semicolon(value: object) -> list[str]:
     return [part.strip() for part in text.split(";") if part.strip()]
 
 
-def _safe_float(value: object, default: float = 0.0) -> float:
+def _safe_float(value: Any, default: float = 0.0) -> float:
     try:
         result = float(value)
     except Exception:
@@ -44,7 +44,7 @@ def _safe_float(value: object, default: float = 0.0) -> float:
     return result
 
 
-def _safe_int(value: object, default: int = 0) -> int:
+def _safe_int(value: Any, default: int = 0) -> int:
     try:
         return int(float(value))
     except Exception:

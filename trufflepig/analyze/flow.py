@@ -421,6 +421,8 @@ def _independent_purity_signals(classifier_purity) -> list[float]:
     ]
     out = []
     for v in raw:
+        if v is None:
+            continue
         try:
             f = float(v)
         except (TypeError, ValueError):

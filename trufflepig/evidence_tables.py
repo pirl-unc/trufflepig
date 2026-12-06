@@ -342,7 +342,7 @@ def build_candidate_evidence_block(
             pan_dict_cache[code] = {}
             return {}
         series = pan[col].astype(float).dropna()
-        as_dict = series.to_dict()
+        as_dict = {str(k): float(v) for k, v in series.to_dict().items()}
         pan_dict_cache[code] = as_dict
         return as_dict
 
