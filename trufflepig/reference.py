@@ -455,10 +455,15 @@ def _load_pan_cancer_from_pirlygenes(
     # Trufflepig pins pirlygenes>=6.4.0,<7 (see pyproject.toml), which provides
     # the entity-first ``normalize=["tpm", "tpm_clean"]`` preset and clean
     # TPM columns by default. Earlier pirlygenes APIs are not supported.
+    if remove_noncoding:
+        return _pirlygenes.pan_cancer_expression(
+            genes=genes_tuple,
+            normalize=["tpm", "tpm_clean"],
+            drop_technical_rna=True,
+        )
     return _pirlygenes.pan_cancer_expression(
         genes=genes_tuple,
         normalize=["tpm", "tpm_clean"],
-        drop_technical_rna=bool(remove_noncoding),
     )
 
 
