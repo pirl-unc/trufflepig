@@ -28,7 +28,7 @@ import json
 import os
 import re
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 _fastapi = importlib.import_module("fastapi")
 _fastapi_responses = importlib.import_module("fastapi.responses")
@@ -151,7 +151,7 @@ def _markdown_to_html(text: str) -> str:
     """
     _md = importlib.import_module("markdown")
 
-    md = _md.Markdown(extensions=["tables", "fenced_code", "toc"])
+    md: Any = _md.Markdown(extensions=["tables", "fenced_code", "toc"])
     md.preprocessors.register(_HtmlStripPreprocessor(md), "_trufflepig_strip_html", 30)
     return _strip_unsafe_hrefs(md.convert(text))
 
