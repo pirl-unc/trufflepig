@@ -553,9 +553,11 @@ def collect_evidence_requests(assessments: list[dict]) -> list[dict]:
             if matches:
                 request = matches[0]
                 for other in matches[1:]:
-                    for field in list_fields:
-                        request[field].extend(
-                            value for value in other[field] if value not in request[field]
+                    for field_name in list_fields:
+                        request[field_name].extend(
+                            value
+                            for value in other[field_name]
+                            if value not in request[field_name]
                         )
                     request["question_signatures"].update(other["question_signatures"])
                     if other["status"] == "unresolved":
@@ -586,9 +588,11 @@ def collect_evidence_requests(assessments: list[dict]) -> list[dict]:
                 "details": [{"question": requirement["question"], "agent": assessment["agent"]}],
                 "evidence": [requirement["evidence"]] if requirement.get("evidence") else [],
             }
-            for field in list_fields:
-                request[field].extend(
-                    value for value in values[field] if value and value not in request[field]
+            for field_name in list_fields:
+                request[field_name].extend(
+                    value
+                    for value in values[field_name]
+                    if value and value not in request[field_name]
                 )
             if requirement["status"] == "unresolved":
                 request["status"] = "unresolved"
