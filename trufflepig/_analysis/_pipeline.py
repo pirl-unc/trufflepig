@@ -71,6 +71,10 @@ from ..decomposition import (
     plot_decomposition_component_breakdown,
     plot_decomposition_composition,
 )
+from ..purity_evidence import (
+    build_purity_evidence_record,
+    write_purity_evidence_record,
+)
 from ..sample_context import (
     infer_sample_context,
     plot_degradation_index,
@@ -2802,6 +2806,7 @@ available for QC and provenance.
 | File | Description |
 |------|-------------|
 | `*-analysis-parameters.json` | Free model parameters plus selected sample mode and embedding methods |
+| `*-purity-evidence.json` | Specimen/aliquot-scoped RNA tumor purity evidence record (`openvax2.purity_evidence.v1`) |
 | `*-cancer-candidates.tsv` | Candidate cancer-type support trace |
 | `*-decomposition-hypotheses.tsv` | Ranked decomposition hypotheses |
 | `*-decomposition-components.tsv` | Component-level fit for best decomposition |
@@ -2850,6 +2855,22 @@ inferred from expression alone.
 """
     readme_path.write_text(readme)
     print(f"[output] Wrote {readme_path}")
+
+    purity_evidence_path = f"{prefix}-purity-evidence.json"
+    specimen_id = (
+        getattr(config.clinical_context, "specimen_id", "")
+        or run.paths.sample_display_id
+    )
+    purity_record = build_purity_evidence_record(
+        analysis.get("purity") or {},
+        specimen_id=specimen_id,
+        aliquot_id=run.paths.sample_display_id,
+        sample_context=sample_context,
+        clinical_context=config.clinical_context,
+        source_uri=resolution.gene_input,
+    )
+    write_purity_evidence_record(purity_evidence_path, purity_record)
+    print(f"[output] Wrote {purity_evidence_path}")
 
     output_records = write_analysis_output_records(run, report_view, content=report_content)
     print(f"[output] Wrote {output_records['report_document']}")

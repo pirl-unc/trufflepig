@@ -16,6 +16,13 @@ The CLI and web UI share the production analysis path and report finalization.
 
 import warnings
 
+from .purity_evidence import (
+    PURITY_EVIDENCE_SCHEMA,
+    PURITY_EVIDENCE_SCHEMA_VERSION,
+    build_purity_evidence_estimate,
+    build_purity_evidence_record,
+    write_purity_evidence_record,
+)
 from .version import __version__
 
 warnings.filterwarnings(
@@ -26,4 +33,11 @@ warnings.filterwarnings(
     module=r"pirlygenes\.gene_sets_cancer",
 )
 
-__all__ = ["__version__"]
+__all__ = [
+    "PURITY_EVIDENCE_SCHEMA",
+    "PURITY_EVIDENCE_SCHEMA_VERSION",
+    "__version__",
+    "build_purity_evidence_estimate",
+    "build_purity_evidence_record",
+    "write_purity_evidence_record",
+]
