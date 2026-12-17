@@ -19,9 +19,22 @@ from typing import Any
 import pandas as pd
 
 from pirlygenes.expression.aggregate import (
-    _expanded_tx_map,
     aggregate_gene_expression as _pirlygenes_aggregate_gene_expression,
 )
+
+
+def _expanded_tx_map(tx_to_gene_name: dict[str, str]) -> dict[str, str]:
+    """Expand a transcript->gene dict to include versionless keys.
+
+    If both versioned and versionless keys exist, keep the first-seen value.
+    """
+    out: dict[str, str] = {}
+    for k, v in tx_to_gene_name.items():
+        if k not in out:
+            out[k] = v
+        k0 = k.split(".", 1)[0]
+        out.setdefault(k0, v)
+    return out
 
 
 def aggregate_gene_expression(
