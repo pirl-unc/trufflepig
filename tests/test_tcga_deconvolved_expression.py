@@ -20,22 +20,6 @@ import pytest
 import trufflepig.reference as gsc
 
 
-def _reject_legacy_full_summary_load(monkeypatch, oncoref_expression, reject):
-    """Guard the legacy multi-GB union loader when that dependency version has it.
-
-    Newer oncoref releases read bounded per-source shards and no longer expose
-    ``_reference_summary_frame``.  In that case there is no full-frame helper
-    to guard, and the public result assertions below remain the compatibility
-    contract.
-    """
-    if hasattr(oncoref_expression, "_reference_summary_frame"):
-        monkeypatch.setattr(
-            oncoref_expression,
-            "_reference_summary_frame",
-            reject,
-        )
-
-
 def test_pan_cancer_expression_renormalizes_to_million_by_default():
     """Trufflepig default: every value column should sum to ~1e6 so the
     analysis pipeline can compare user-sample TPM to cohort columns on
@@ -484,7 +468,6 @@ def test_cancer_reference_manifest_uses_loader_identity_and_metadata_counts(
 ):
     """Loader provenance wins while compact build counts remain available."""
     import oncoref
-    import oncoref.expression as oncoref_expression
     import pandas as pd
     from trufflepig import cancer_ontology
 
@@ -537,11 +520,7 @@ def test_cancer_reference_manifest_uses_loader_identity_and_metadata_counts(
         "cancer_reference_expression_availability",
         compact_availability,
     )
-    _reject_legacy_full_summary_load(
-        monkeypatch,
-        oncoref_expression,
-        reject_heavy_path,
-    )
+    monkeypatch.setattr(oncoref, "cancer_reference_expression", reject_heavy_path)
     monkeypatch.setattr(
         gsc._pirlygenes,
         "available_cancer_expression_references",
@@ -900,7 +879,6 @@ def test_cancer_reference_manifest_failure_uses_registry_without_summary(
 ):
     """Broken compact metadata degrades to registry rows without heavy discovery."""
     import oncoref
-    import oncoref.expression as oncoref_expression
     import pandas as pd
 
     from trufflepig import cancer_ontology
@@ -931,11 +909,7 @@ def test_cancer_reference_manifest_failure_uses_registry_without_summary(
         "cancer_reference_expression_availability",
         reject_heavy_path,
     )
-    _reject_legacy_full_summary_load(
-        monkeypatch,
-        oncoref_expression,
-        reject_heavy_path,
-    )
+    monkeypatch.setattr(oncoref, "cancer_reference_expression", reject_heavy_path)
     monkeypatch.setattr(
         cancer_ontology,
         "cancer_type_registry",
@@ -1001,99 +975,92 @@ def test_cancer_reference_expression_uses_artifact_view(monkeypatch):
     ]
 
 
-def test_cancer_reference_expression_reads_bounded_raw_qc_shards(
-    monkeypatch,
-    tmp_path,
-):
-    """Raw and raw-log QC use requested source shards once, never source matrices."""
+def test_raw_reference_filters_before_concat_and_reuses_public_read(monkeypatch):
+    """A bounded request must never concatenate the unfiltered summary rows."""
     import oncoref
-    import oncoref.expression as oncoref_expression
     import pandas as pd
 
-    availability_calls = []
+    calls = []
+    read = oncoref.cancer_reference_expression
+    concat = pd.concat
+    summary_sizes = []
 
-    def raw_availability(**kwargs):
-        availability_calls.append(kwargs)
-        assert kwargs == {
-            "cancer_types": ["ACC", "MTC"],
-            "normalize": "tpm_raw",
-            "sample_qc": "all",
-            "reference_source": "summary_rows_all",
-            "all_sources": True,
-        }
-        return pd.DataFrame(
-            {
-                "cancer_code": ["ACC", "MTC"],
-                "source_cohort": ["SHARED_SOURCE", "SHARED_SOURCE"],
-                "available": [True, True],
-                "n_reference_genes": [1, 1],
-                "n_reference_samples": [10, 20],
-            }
-        )
+    def record_read(**kwargs):
+        calls.append(kwargs)
+        return read(**kwargs)
 
-    pd.DataFrame(
-        {
-            "Ensembl_Gene_ID": ["ENSG00000148773", "ENSG00000148773"],
-            "Symbol": ["MKI67", "MKI67"],
-            "cancer_code": ["ACC", "MTC"],
-            "source_cohort": ["SHARED_SOURCE", "SHARED_SOURCE"],
-            "TPM_median": [3.0, 7.0],
-            "TPM_q1": [1.0, 2.0],
-            "TPM_q3": [5.0, 9.0],
-            "n_samples": [10, 20],
-            "n_detected": [10, 20],
-        }
-    ).to_csv(tmp_path / "SHARED_SOURCE.csv.gz", index=False)
+    def check_concat(parts, *args, **kwargs):
+        if isinstance(parts, (list, tuple)):
+            for part in parts:
+                if isinstance(part, pd.DataFrame) and {
+                    "TPM_median", "cancer_code", "Ensembl_Gene_ID"
+                }.issubset(part.columns):
+                    # Fail before allocating an unbounded union.
+                    assert len(part) == 1
+                    assert part["cancer_code"].item() == "ACC"
+                    assert part["Symbol"].item() == "MKI67"
+                    summary_sizes.append(len(part))
+        return concat(parts, *args, **kwargs)
 
-    monkeypatch.setattr(
-        oncoref,
-        "cancer_reference_expression_availability",
-        raw_availability,
-    )
-    monkeypatch.setattr(
-        oncoref_expression,
-        "_bundle_subdir",
-        lambda *args, **kwargs: tmp_path,
-    )
-    monkeypatch.setattr(
-        oncoref,
-        "cancer_reference_expression",
-        lambda **kwargs: (_ for _ in ()).throw(
-            AssertionError("raw QC tried to use the artifact/source-matrix accessor")
-        ),
-    )
-
+    monkeypatch.setattr(oncoref, "cancer_reference_expression", record_read)
+    monkeypatch.setattr(pd, "concat", check_concat)
     result = gsc.cancer_reference_expression(
-        cancer_types=["ACC", "MTC"],
+        cancer_types=["ACC", "RCC_NCC"],
         genes=[" mki67 "],
         normalize=["tpm", "tpm_log1p"],
     )
 
-    assert len(availability_calls) == 1
-    assert result.attrs["reference_backend"] == "oncoref_bounded_summary_shards"
-    assert result.attrs["sample_qc"] == "all"
-    assert set(result["normalization"]) == {"TPM", "TPM_log1p"}
-    assert {"Proteoform_ID", "Member_Ensembl_Gene_IDs"}.issubset(result.columns)
+    assert len(calls) == 1
+    assert calls[0]["genes"] == ["MKI67"]
+    assert calls[0]["reference_source"] == "summary_rows_all"
+    assert calls[0]["sample_qc"] == "all"
+    assert calls[0]["normalize"] == "tpm_raw"
+    assert calls[0]["gene_universe"] == calls[0]["gene_id_style"] == "pirlygenes"
+    assert summary_sizes
+    assert set(result["cancer_code"]) == {"ACC"}
+    assert set(result["source_cohort"]) == {"TREEHOUSE_POLYA_25_01_TCGA_SAMPLES"}
     assert result[["Proteoform_ID", "Member_Ensembl_Gene_IDs"]].notna().all().all()
-    for code in ("ACC", "MTC"):
-        rows = result[result["cancer_code"].eq(code)].set_index("normalization")
-        assert rows.loc["TPM_log1p", "expression"] == pytest.approx(
-            np.log1p(rows.loc["TPM", "expression"])
-        )
+    assert result["artifact_schema_version"].notna().all()
+    assert result.columns[-3:].tolist() == ["expression", "q1", "q3"]
+    assert result.attrs["sample_qc"] == "all"
+    assert [
+        (row["requested_code"], row["normalization"], row["missing_reason"])
+        for row in result.attrs["missing_requests"]
+    ] == [
+        ("RCC_NCC", mode, "no_reference_summary_rows") for mode in ("TPM", "TPM_log1p")
+    ]
+    rows = result.set_index("normalization")
+    for column in ("expression", "q1", "q3"):
+        assert rows.loc["TPM_log1p", column] == pytest.approx(np.log1p(rows.loc["TPM", column]))
 
 
-def test_real_cancer_reference_expression_exposes_raw_and_clean_modes(monkeypatch):
-    """Raw QC and downstream clean views coexist without loading source-union rows."""
-    import oncoref.expression as oncoref_expression
-
-    def reject_summary(*args, **kwargs):
-        raise AssertionError("summary expression frame was loaded")
-
-    _reject_legacy_full_summary_load(
-        monkeypatch,
-        oncoref_expression,
-        reject_summary,
+def test_raw_reference_deduplicates_overlapping_requests_but_keeps_metadata():
+    """CRC expands to COAD and READ, which can share a source."""
+    result = gsc.cancer_reference_expression(
+        cancer_types=["CRC", "COAD"], genes=["MKI67"], normalize="tpm"
     )
+    assert set(result["cancer_code"]) == {"COAD", "READ"}
+    assert not result.duplicated(["cancer_code", "source_cohort", "Ensembl_Gene_ID"]).any()
+    assert {
+        (r["requested_code"], r["cancer_code"]) for r in result.attrs["availability"]
+    } == {("CRC", "COAD"), ("CRC", "READ"), ("COAD", "COAD")}
+
+
+def test_raw_reference_excludes_withheld_sources_without_losing_valid_cohorts():
+    """The raw view and inventory must agree about withheld expression."""
+    result = gsc.cancer_reference_expression(
+        cancer_types=["NUTM"], genes=["MKI67"], normalize="tpm", include_provenance=False
+    )
+    assert set(result["source_cohort"]) == {"TREEHOUSE_POLYA_25_01"}
+    assert "artifact_schema_version" not in result.columns
+    assert [
+        (r["source_cohort"], r["available"], r["missing_reason"])
+        for r in result.attrs["missing_requests"]
+    ] == [("UNC_NUTM1", False, "invalid_source_scale")]
+
+
+def test_real_cancer_reference_expression_exposes_raw_and_clean_modes():
+    """Raw QC and downstream clean views coexist without loading source-union rows."""
     # Exercise the compatibility aliases as well as every distinct value space.
     modes = [
         "raw_tpm",
@@ -1218,17 +1185,8 @@ def test_real_mixed_mode_provenance_is_order_independent():
     ]
 
 
-def test_real_raw_qc_preserves_source_cohorts_and_wide_selects_richest(monkeypatch):
-    """Long QC stays source-specific; source-less wide output is deterministic."""
-    import oncoref.expression as oncoref_expression
-
-    _reject_legacy_full_summary_load(
-        monkeypatch,
-        oncoref_expression,
-        lambda *args, **kwargs: (_ for _ in ()).throw(
-            AssertionError("summary expression frame was loaded")
-        ),
-    )
+def test_real_raw_qc_preserves_source_cohorts_and_wide_selects_richest():
+    """Long QC stays source-specific. Wide output uses the richest source."""
     long = gsc.cancer_reference_expression(
         cancer_types=["SARC_DDLPS"],
         genes=["MDM2"],
@@ -1240,6 +1198,7 @@ def test_real_raw_qc_preserves_source_cohorts_and_wide_selects_richest(monkeypat
         "GSE30929_SINGER_2007_LPS",
     }
     assert long.attrs["sample_qc"] == "all"
+    assert {r["source_cohort"] for r in long.attrs["availability"]} == set(long["source_cohort"])
 
     wide = gsc.cancer_reference_expression(
         cancer_types=["SARC_DDLPS"],
@@ -1262,7 +1221,6 @@ def test_real_raw_qc_preserves_source_cohorts_and_wide_selects_richest(monkeypat
 def test_real_cancer_reference_manifest_matches_loader_availability(monkeypatch):
     """The manifest publishes the compact artifact loader's exact identities."""
     import oncoref
-    import oncoref.expression as oncoref_expression
 
     def reject_summary(*args, **kwargs):
         raise AssertionError("summary expression frame was loaded")
@@ -1281,11 +1239,7 @@ def test_real_cancer_reference_manifest_matches_loader_availability(monkeypatch)
     )
 
     gsc._cancer_reference_manifest_cached.cache_clear()
-    _reject_legacy_full_summary_load(
-        monkeypatch,
-        oncoref_expression,
-        reject_summary,
-    )
+    monkeypatch.setattr(oncoref, "cancer_reference_expression", reject_summary)
     try:
         result = gsc.cancer_reference_manifest()
     finally:
