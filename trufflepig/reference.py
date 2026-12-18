@@ -10,7 +10,6 @@ keeps symbol-level deconvolved references behind explicit accessors.
 from __future__ import annotations
 
 from functools import lru_cache
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -782,29 +781,6 @@ _CANCER_REFERENCE_BACKEND_WIDE_SUFFIXES = {
     "tpm_clean_log1p": "TPM_clean_log1p",
     "tpm_clean_biological": "TPM_clean_biological",
 }
-_RAW_REFERENCE_SUMMARY_DATASET = "cancer-reference-expression"
-_RAW_REFERENCE_VALUE_COLUMNS = {
-    "TPM_median": "expression",
-    "TPM_q1": "q1",
-    "TPM_q3": "q3",
-}
-_RAW_REFERENCE_SHARD_COLUMNS = {
-    "Ensembl_Gene_ID",
-    "Symbol",
-    "cancer_code",
-    "source_cohort",
-    "source_project",
-    "source_version",
-    "TPM_median",
-    "TPM_q1",
-    "TPM_q3",
-    "n_samples",
-    "n_detected",
-    "processing_pipeline",
-    "notes",
-    "tumor_origin",
-    "metastasis_site",
-}
 
 
 def _cancer_reference_modes(normalize) -> list[str]:
@@ -848,34 +824,19 @@ def _cancer_reference_genes(genes) -> list[str] | None:
     return expanded
 
 
-def _raw_reference_shard_path(root, *, cancer_code: str, source_cohort: str):
-    """Resolve one source-summary shard without opening the union artifact."""
-    candidates = (
-        root / f"{source_cohort}.csv.gz",
-        root / f"{source_cohort}__{cancer_code}.csv.gz",
-    )
-    return next((path for path in candidates if path.is_file()), None)
-
-
 def _bounded_raw_reference_expression(
-    oncoref,
     *,
     cancer_types,
     genes,
     format: str,
     include_provenance: bool,
 ) -> pd.DataFrame:
-    """Read raw TPM QC summaries from only the requested per-source shards.
+    """Read filtered, all-sample TPM summaries through OncoRef's public API."""
+    import oncoref
+    from oncoref.expression import INVALID_SOURCE_SCALE_CLASSES
 
-    Oncoref's public source-union expression accessor currently materializes a
-    roughly five-million-row frame before applying code/gene filters. Its
-    compact availability accessor identifies the exact per-source CSV shards,
-    so use that table as an index and read only those bounded files. These raw
-    summaries intentionally use all source samples: they are the forensic QC
-    companion to artifact-QC clean TPM, not another downstream analysis view.
-    """
-    import oncoref.expression as oncoref_expression
-
+    # Expression attrs describe one source per code. The full inventory also
+    # covers cohorts without hits for the requested genes.
     availability = oncoref.cancer_reference_expression_availability(
         cancer_types=cancer_types,
         normalize="tpm_raw",
@@ -883,168 +844,73 @@ def _bounded_raw_reference_expression(
         reference_source="summary_rows_all",
         all_sources=True,
     )
-    available = availability
-    if "available" in available.columns:
-        available = available[available["available"].fillna(False).astype(bool)]
-    required_identity = {"cancer_code", "source_cohort"}
-    if not required_identity.issubset(available.columns) or available.empty:
-        out = _combine_cancer_reference_parts([], format=format)
-        out.attrs["availability"] = availability.to_dict("records")
-        out.attrs["missing_requests"] = availability.to_dict("records")
-        out.attrs["reference_backend"] = "oncoref_bounded_summary_shards"
-        out.attrs["reference_source"] = "summary_rows_all"
-        out.attrs["sample_qc"] = "all"
-        return out
-
-    # Wide output cannot encode source identity. Match oncoref's documented
-    # richest-source selection policy, while long raw QC retains every source.
-    if format == "wide":
-        sort_columns = [
-            column
-            for column in ("n_reference_genes", "n_reference_samples")
-            if column in available.columns
-        ]
-        if sort_columns:
-            available = available.sort_values(
-                sort_columns,
-                ascending=[False] * len(sort_columns),
-                kind="stable",
-            )
-        available = available.drop_duplicates(subset=["cancer_code"], keep="first")
-
-    root = oncoref_expression._bundle_subdir(  # noqa: SLF001 - no public bounded reader
-        _RAW_REFERENCE_SUMMARY_DATASET,
-        auto_fetch=True,
+    # oncoref#929: the inventory can still advertise a withheld source.
+    withheld = availability["available"] & availability["source_scale_class"].isin(
+        INVALID_SOURCE_SCALE_CLASSES
     )
-    pairs_by_path: dict[Path, set[tuple[str, str]]] = {}
-    for row in available.itertuples(index=False):
-        code = str(row.cancer_code)
-        source = str(row.source_cohort)
-        path = _raw_reference_shard_path(
-            root,
-            cancer_code=code,
-            source_cohort=source,
-        )
-        if path is not None:
-            pairs_by_path.setdefault(path, set()).add((code, source))
-
-    raw_parts: list[pd.DataFrame] = []
-    for path, wanted_pairs in pairs_by_path.items():
-        frame = pd.read_csv(
-            path,
-            usecols=lambda column: column in _RAW_REFERENCE_SHARD_COLUMNS,
-            low_memory=False,
-        )
-        pair_index = pd.MultiIndex.from_frame(
-            frame[["cancer_code", "source_cohort"]].astype(str)
-        )
-        frame = frame.loc[pair_index.isin(wanted_pairs)].copy()
-        if frame.empty:
-            continue
-        frame = frame.loc[oncoref_expression._gene_filter_mask(frame, genes)].copy()
-        if frame.empty:
-            continue
-        frame = oncoref_expression._apply_artifact_gene_universe(
-            frame,
-            product="cancer_reference_expression",
-            cancer_codes=sorted({code for code, _source in wanted_pairs}),
-            gene_universe="pirlygenes",
-            include_gene_universe_flags=False,
-        )
-        frame = oncoref_expression._apply_gene_id_style(
-            frame,
-            product="cohort_gene_percentiles",
-            cancer_codes=sorted({code for code, _source in wanted_pairs}),
-            gene_id_style="pirlygenes",
-            alias_expand_remaps=True,
-        )
-        frame = oncoref_expression._annotate_reference_proteoform_bridge(
-            frame,
-            kind="cdna",
-            identity_style="pirlygenes",
-        )
-        raw_parts.append(frame)
-
-    if raw_parts:
-        raw = pd.concat(raw_parts, ignore_index=True, sort=False)
-    else:
-        raw = pd.DataFrame(
-            columns=[
-                "Ensembl_Gene_ID",
-                "Symbol",
-                "Proteoform_ID",
-                "Member_Ensembl_Gene_IDs",
-                "cancer_code",
-                "source_cohort",
-                *_RAW_REFERENCE_VALUE_COLUMNS,
-            ]
-        )
-
-    # The availability artifact carries scale/QC provenance not repeated in
-    # every expression row. Merge only missing fields to keep one source of
-    # truth and avoid suffixing columns already present in the shard.
+    availability.loc[withheld, "available"] = False
+    availability.loc[withheld, "missing_reason"] = "invalid_source_scale"
     identity = ["cancer_code", "source_cohort"]
-    metadata_columns = [
-        column
-        for column in availability.columns
-        if column not in raw.columns
-        and column not in {"requested_code", "request_kind", "normalization", "available"}
-    ]
-    if not raw.empty and metadata_columns:
-        metadata = available[[*identity, *metadata_columns]].drop_duplicates(identity)
-        raw = raw.merge(metadata, on=identity, how="left", validate="many_to_one")
+    available = availability.loc[availability["available"]].drop_duplicates(identity)
+    if format == "wide":
+        # Rank before gene filtering so a missing gene never switches sources.
+        available = available.sort_values(
+            ["n_reference_genes", "n_reference_samples"], ascending=False, kind="stable"
+        ).drop_duplicates("cancer_code")
 
-    raw = raw.rename(columns=_RAW_REFERENCE_VALUE_COLUMNS)
-    raw["normalization"] = "tpm_raw"
-    if format == "long":
-        core = [
-            "Ensembl_Gene_ID",
-            "Symbol",
-            "Proteoform_ID",
-            "Member_Ensembl_Gene_IDs",
-            "cancer_code",
-            "normalization",
-            "expression",
-            "q1",
-            "q3",
-        ]
-        source_identity = [
-            column
-            for column in ("source_cohort", "n_reference_samples", "n_samples", "n_detected")
-            if column in raw.columns
-        ]
-        provenance = (
-            [column for column in raw.columns if column not in {*core, *source_identity}]
-            if include_provenance
-            else []
-        )
-        out = raw[[*core[:-3], *source_identity, *provenance, *core[-3:]]].copy()
+    if available.empty:
+        out = _combine_cancer_reference_parts([], format=format)
     else:
-        value = raw[["Ensembl_Gene_ID", "Symbol", "cancer_code", "expression"]].copy()
-        value["_column"] = value["cancer_code"].astype(str) + "_TPM_raw"
-        out = value.pivot_table(
-            index=["Ensembl_Gene_ID", "Symbol"],
-            columns="_column",
-            values="expression",
-            aggfunc="first",
-            sort=False,
-        ).reset_index()
-        out.columns.name = None
-        expected = [
-            f"{code}_TPM_raw"
-            for code in dict.fromkeys(available["cancer_code"].astype(str))
-        ]
-        for column in expected:
-            if column not in out.columns:
-                out[column] = np.nan
-        out = out[["Ensembl_Gene_ID", "Symbol", *expected]]
+        out = oncoref.cancer_reference_expression(
+            cancer_types=available["cancer_code"].unique().tolist(),
+            source_cohort=available["source_cohort"].unique().tolist(),
+            genes=genes,
+            format="long",
+            include_provenance=include_provenance and format == "long",
+            on_missing="empty",
+            auto_fetch=False,
+            gene_id_style="pirlygenes",
+            gene_universe="pirlygenes",
+            normalize="tpm_raw",
+            sample_qc="all",
+            reference_source="summary_rows_all",
+        )
+        if format == "wide":
+            # Cohorts can span codes, so enforce the chosen pair for each code.
+            out = (
+                out.merge(available[identity], on=identity, validate="many_to_one")
+                .pivot_table(
+                    index=["Ensembl_Gene_ID", "Symbol"],
+                    columns="cancer_code",
+                    values="expression",
+                    aggfunc="first",
+                    sort=False,
+                )
+                .reindex(columns=available["cancer_code"].tolist())
+                .add_suffix("_TPM_raw")
+                .rename_axis(columns=None)
+                .reset_index()
+            )
+        elif include_provenance:
+            # Keep row-level counts and provenance from the expression data.
+            # Append the remaining cohort fields in their historical inventory order.
+            row_fields = [
+                "Ensembl_Gene_ID", "Symbol", "Proteoform_ID", "Member_Ensembl_Gene_IDs",
+                "cancer_code", "normalization", "source_cohort", "n_reference_samples",
+                "n_samples", "n_detected", "source_project", "source_version",
+                "processing_pipeline", "notes", "tumor_origin", "metastasis_site",
+            ]
+            extra = [
+                col for col in available.columns
+                if col not in row_fields and col not in {"requested_code", "request_kind", "available"}
+            ]
+            values = ["expression", "q1", "q3"]
+            out = out[[*row_fields, *values]].merge(
+                available[[*identity, *extra]], on=identity, how="left", validate="many_to_one"
+            )[[*row_fields, *extra, *values]]
 
     out.attrs["availability"] = availability.to_dict("records")
-    out.attrs["missing_requests"] = availability.loc[
-        ~availability.get("available", pd.Series(True, index=availability.index))
-        .fillna(False)
-        .astype(bool)
-    ].to_dict("records")
+    out.attrs["missing_requests"] = availability.loc[~availability["available"]].to_dict("records")
     out.attrs["reference_backend"] = "oncoref_bounded_summary_shards"
     out.attrs["reference_source"] = "summary_rows_all"
     out.attrs["sample_qc"] = "all"
@@ -1218,22 +1084,7 @@ def cancer_reference_expression(
         else list(cancer_types)
     )
     genes = _cancer_reference_genes(genes)
-    accessor = getattr(oncoref, "cancer_reference_expression", None)
-    if accessor is None:
-        if format == "long":
-            return pd.DataFrame(columns=_CANCER_REFERENCE_EMPTY_COLUMNS)
-        return pd.DataFrame(columns=["Ensembl_Gene_ID", "Symbol"])
 
-    common_kwargs = {
-        "genes": genes,
-        "format": format,
-        "include_provenance": include_provenance,
-        "on_missing": "empty",
-        "auto_fetch": False,
-        "reference_source": "artifact",
-        "gene_id_style": "pirlygenes",
-        "gene_universe": "pirlygenes",
-    }
     parts: list[pd.DataFrame] = []
     raw_backend: pd.DataFrame | None = None
     for mode in modes:
@@ -1241,7 +1092,6 @@ def cancer_reference_expression(
         if mode in {"tpm", "tpm_log1p"}:
             if raw_backend is None:
                 raw_backend = _bounded_raw_reference_expression(
-                    oncoref,
                     cancer_types=cancer_types,
                     genes=genes,
                     format=format,
@@ -1255,11 +1105,18 @@ def cancer_reference_expression(
                 )
             )
         else:
-            frame = accessor(
+            frame = oncoref.cancer_reference_expression(
                 cancer_types=cancer_types,
                 normalize=backend_mode,
                 sample_qc="artifact",
-                **common_kwargs,
+                genes=genes,
+                format=format,
+                include_provenance=include_provenance,
+                on_missing="empty",
+                auto_fetch=False,
+                reference_source="artifact",
+                gene_id_style="pirlygenes",
+                gene_universe="pirlygenes",
             )
             parts.append(
                 _adapt_cancer_reference_mode(frame, mode=mode, format=format)
